@@ -11,6 +11,8 @@ import hmac
 import pickle
 import threading
 import time
+import secrets
+import streamlit.components.v1 as components
 
 # =========================================================
 # DATA ENTRY (DCSB) | Receiving Forecast Dashboard
@@ -575,8 +577,198 @@ def delete_user(key, current_key):
         con.execute(text("DELETE FROM app_users WHERE user_key=:k"), {"k": key})
     return None
 
+
+# ---------- ออกจากระบบอัตโนมัติเมื่อไม่ได้ใช้งาน ----------
+IDLE_TIMEOUT_SECONDS = 60 * 60  # 1 ชั่วโมง (แก้ตัวเลขนี้เพื่อเปลี่ยนเวลา)
+_IDLE_KEY = "_auth_last_activity"
+_IDLE_NOTICE_KEY = "_auth_idle_notice"
+
+
+def idle_expired():
+    """True ถ้าไม่ได้ใช้งานเกินกำหนด ถ้ายังไม่เกินจะต่อเวลาให้ใหม่ (เรียกทุกครั้งที่มีการใช้งาน)"""
+    now = time.time()
+    last = st.session_state.get(_IDLE_KEY)
+    if last is not None and now - last > IDLE_TIMEOUT_SECONDS:
+        return True
+    st.session_state[_IDLE_KEY] = now
+    return False
+
+
+def show_idle_notice():
+    if st.session_state.pop(_IDLE_NOTICE_KEY, False):
+        st.info("ออกจากระบบอัตโนมัติแล้ว เพราะไม่ได้ใช้งานเกิน 1 ชั่วโมง · กรุณาเข้าสู่ระบบใหม่")
+
+
+def _idle_countdown():
+    left = IDLE_TIMEOUT_SECONDS - (time.time() - st.session_state.get(_IDLE_KEY, time.time()))
+    if left <= 0:
+        try:
+            st.rerun(scope="app")
+        except TypeError:
+            st.rerun()
+    st.caption(f"⏱️ ออกจากระบบอัตโนมัติถ้าไม่ใช้งานอีก {int(left // 60) + 1} นาที")
+
+
+# ตรวจทุก 1 นาทีแม้ไม่มีใครแตะหน้าจอ (ต้องใช้ Streamlit 1.37 ขึ้นไป · รุ่นเก่าจะตรวจตอนกดครั้งถัดไปแทน)
+idle_watch = st.fragment(run_every=60)(_idle_countdown) if hasattr(st, "fragment") else _idle_countdown
+
+
+# ---------- จดจำบัญชีที่เคยเข้าใช้ในเครื่องนี้ (Remember me) ----------
+# เบราว์เซอร์เก็บแค่ "กุญแจสุ่ม" ไว้ใน cookie ไม่ได้เก็บรหัสผ่านจริง
+# กุญแจจะใช้ไม่ได้ทันทีเมื่อเปลี่ยนรหัสผ่าน / ลบหรือเปลี่ยนชื่อ User / ครบ REMEMBER_DAYS วัน
+# ต้องใช้ Streamlit 1.42 ขึ้นไป (รุ่นเก่าจะซ่อนฟีเจอร์นี้เอง ส่วนอื่นใช้ได้ปกติ)
+REMEMBER_DAYS = 30
+REMEMBER_COOKIE = "dcsb_receiving_remember"
+_RM_LIST = "_remember_tokens"
+_RM_PENDING = "_remember_cookie_pending"
+_RM_MAX = 5  # จำได้สูงสุดกี่บัญชีต่อเครื่อง
+
+
+def remember_supported():
+    try:
+        st.context.cookies
+        return True
+    except Exception:
+        return False
+
+
+def _token_hash(token):
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def browser_tokens():
+    if _RM_LIST not in st.session_state:
+        raw = (st.context.cookies.get(REMEMBER_COOKIE) or "") if remember_supported() else ""
+        st.session_state[_RM_LIST] = [t for t in raw.split(".") if re.fullmatch(r"[0-9a-f]{64}", t)][:_RM_MAX]
+    return list(st.session_state[_RM_LIST])
+
+
+def _set_browser_tokens(tokens):
+    st.session_state[_RM_LIST] = tokens[:_RM_MAX]
+    st.session_state[_RM_PENDING] = True
+
+
+def write_remember_cookie():
+    """เขียน cookie ลงเบราว์เซอร์เมื่อรายการบัญชีที่จำไว้เปลี่ยน"""
+    if not st.session_state.pop(_RM_PENDING, False):
+        return
+    value = ".".join(st.session_state.get(_RM_LIST, []))
+    age = REMEMBER_DAYS * 86400 if value else 0
+    components.html(
+        "<script>window.parent.document.cookie = "
+        f"'{REMEMBER_COOKIE}={value}; path=/; max-age={age}; SameSite=Lax';</script>",
+        height=0,
+    )
+
+
+def remembered_accounts():
+    """[(token, user)] เฉพาะที่ยังใช้ได้ และล้างตัวที่หมดอายุออก"""
+    tokens = browser_tokens()
+    found = []
+    for token in tokens:
+        user = _rm_lookup(_token_hash(token))
+        if user is None:
+            _rm_delete(_token_hash(token))
+        else:
+            found.append((token, user))
+    if len(found) != len(tokens):
+        _set_browser_tokens([t for t, _ in found])
+    return found
+
+
+def remember_login(user):
+    keep = []
+    for token in browser_tokens():
+        other = _rm_lookup(_token_hash(token))
+        if other is not None and _rm_ident(other) == _rm_ident(user):
+            _rm_delete(_token_hash(token))  # แทนที่กุญแจเก่าของคนเดิม
+        elif other is not None:
+            keep.append(token)
+    token = secrets.token_hex(32)
+    _rm_save(_token_hash(token), user)
+    _set_browser_tokens([token] + keep)
+
+
+def forget_token(token):
+    _rm_delete(_token_hash(token))
+    _set_browser_tokens([t for t in browser_tokens() if t != token])
+
+
+def render_quick_login(do_sign_in):
+    """ปุ่มเข้าสู่ระบบคลิกเดียว สำหรับบัญชีที่เคยเข้าใช้ในเครื่องนี้"""
+    accounts = remembered_accounts()
+    if not accounts:
+        return
+    st.caption("บัญชีที่เคยเข้าใช้ในเครื่องนี้ · กดเพื่อเข้าสู่ระบบ")
+    for i, (token, user) in enumerate(accounts):
+        if st.button(f"▶ เข้าสู่ระบบเป็น {_rm_name(user)}", key=f"rm_go_{i}", use_container_width=True):
+            _rm_delete(_token_hash(token))
+            _rm_save(_token_hash(token), user)  # ต่ออายุอีก REMEMBER_DAYS วัน
+            do_sign_in(user)
+            st.rerun()
+    with st.expander("ลืมบัญชีในเครื่องนี้ (สำหรับเครื่องที่ใช้ร่วมกัน)"):
+        for i, (token, user) in enumerate(accounts):
+            if st.button(f"🗑️ ลืม {_rm_name(user)}", key=f"rm_forget_{i}", use_container_width=True):
+                forget_token(token)
+                st.rerun()
+    st.caption("หรือเข้าสู่ระบบด้วยบัญชีอื่น")
+
+
+def init_remember_db():
+    with ENGINE.begin() as con:
+        con.execute(text("""
+        CREATE TABLE IF NOT EXISTS app_remember (
+            token_hash TEXT PRIMARY KEY,
+            user_key TEXT NOT NULL,
+            stamp TEXT NOT NULL,
+            expires_at BIGINT NOT NULL
+        )
+        """))
+
+
+def _rm_save(token_hash, user):
+    with ENGINE.begin() as con:
+        con.execute(text("DELETE FROM app_remember WHERE expires_at < :now"), {"now": int(time.time())})
+        con.execute(text("""
+            INSERT INTO app_remember(token_hash,user_key,stamp,expires_at) VALUES(:t,:k,:s,:e)
+        """), {"t": token_hash, "k": user["user_key"], "s": user["password_hash"],
+               "e": int(time.time()) + REMEMBER_DAYS * 86400})
+
+
+def _rm_lookup(token_hash):
+    with ENGINE.connect() as con:
+        row = con.execute(text("SELECT user_key,stamp,expires_at FROM app_remember WHERE token_hash=:t"),
+                          {"t": token_hash}).mappings().fetchone()
+    if not row or row["expires_at"] < time.time():
+        return None
+    user = get_user(row["user_key"])
+    if user and hmac.compare_digest(user["password_hash"], row["stamp"]):
+        return user
+    return None
+
+
+def _rm_delete(token_hash):
+    with ENGINE.begin() as con:
+        con.execute(text("DELETE FROM app_remember WHERE token_hash=:t"), {"t": token_hash})
+
+
+def _rm_ident(user):
+    return user["user_key"]
+
+
+def _rm_name(user):
+    return user["username"]
+
+
+def clear_session():
+    """ล้างการเข้าสู่ระบบ แต่ยังจำรายการบัญชีของเครื่องนี้ไว้"""
+    keep = {k: st.session_state[k] for k in (_RM_LIST, _RM_PENDING) if k in st.session_state}
+    st.session_state.clear()
+    st.session_state.update(keep)
+
 def sign_in(user):
     st.session_state["auth_key"] = user["user_key"]
+    st.session_state[_IDLE_KEY] = time.time()
     st.session_state["auth_stamp"] = user["password_hash"]
 
 def require_login():
@@ -586,8 +778,12 @@ def require_login():
         user = get_user(key)
         # Re-checked on every rerun: a deleted user or changed password is signed out.
         if user and hmac.compare_digest(user["password_hash"], st.session_state.get("auth_stamp", "")):
-            return user
-        st.session_state.clear()
+            if not idle_expired():
+                return user
+            clear_session()
+            st.session_state[_IDLE_NOTICE_KEY] = True
+        else:
+            clear_session()
 
     st.markdown("""
     <style>
@@ -607,17 +803,24 @@ def require_login():
          <div class="hero-logo" style="white-space:nowrap">CP ALL</div>
         </div>
         """, unsafe_allow_html=True)
+        show_idle_notice()
+        render_quick_login(sign_in)
         with st.form("login_form"):
             username = st.text_input("User", key="login_user")
             password = st.text_input("Password", type="password", key="login_password")
+            remember_me = remember_supported() and st.checkbox(
+                f"จดจำฉันในเครื่องนี้ ({REMEMBER_DAYS} วัน)", value=True, key="login_remember")
             submitted = st.form_submit_button("เข้าสู่ระบบ", use_container_width=True)
         if submitted:
             user, error = authenticate(username, password)
             if user:
                 sign_in(user)
+                if remember_me:
+                    remember_login(user)
                 del st.session_state["login_password"]
                 st.rerun()
             st.error(error)
+    write_remember_cookie()
     st.stop()
 
 def finish_user_change(message):
@@ -630,8 +833,10 @@ def render_account_panel(me):
     """Sidebar: current user, logout, and account management."""
     st.caption(f"👤 {me['username']} · {ROLE_LABELS.get(me['role'], me['role'])}")
     if st.button("🚪 ออกจากระบบ", key="auth_logout", use_container_width=True):
-        st.session_state.clear()
+        clear_session()
         st.rerun()
+    idle_watch()
+    write_remember_cookie()
 
     is_admin = me["role"] == "admin"
     ver = st.session_state.get("auth_ver", 0)
@@ -725,6 +930,7 @@ try:
     init_db()
     migrate_db()
     init_auth_db()
+    init_remember_db()
 except Exception as e:
     st.error(f"เชื่อมต่อฐานข้อมูลไม่สำเร็จ: {e}")
     st.stop()
