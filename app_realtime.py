@@ -7,7 +7,10 @@ import os
 import re
 import html
 import hashlib
+import hmac
 import pickle
+import threading
+import time
 
 # =========================================================
 # DATA ENTRY (DCSB) | Receiving Forecast Dashboard
@@ -425,12 +428,308 @@ def load_snapshot(date_value):
         return None
 
 
+# ------------------- Login / User management -------------------
+# Default account: created only when the user table is empty.
+DEFAULT_USER = "DCSB"
+DEFAULT_PASSWORD = "w501"
+MIN_PASSWORD_LEN = 4
+MAX_FAILED_LOGINS = 5
+LOCK_SECONDS = 60
+PBKDF2_ROUNDS = 200_000
+ROLE_LABELS = {"admin": "ผู้ดูแลระบบ", "user": "ผู้ใช้งานทั่วไป"}
+
+def hash_password(password, salt=None):
+    """Return (salt_hex, hash_hex). Plain-text passwords are never stored."""
+    salt = salt or os.urandom(16).hex()
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), bytes.fromhex(salt), PBKDF2_ROUNDS)
+    return salt, digest.hex()
+
+def user_key(username):
+    """Usernames are not case-sensitive (DCSB = dcsb)."""
+    return str(username).strip().casefold()
+
+def init_auth_db():
+    with ENGINE.begin() as con:
+        con.execute(text("""
+        CREATE TABLE IF NOT EXISTS app_users (
+            user_key TEXT PRIMARY KEY,
+            username TEXT NOT NULL,
+            salt TEXT NOT NULL,
+            password_hash TEXT NOT NULL,
+            role TEXT NOT NULL DEFAULT 'user',
+            updated_at TEXT NOT NULL
+        )
+        """))
+        if con.execute(text("SELECT COUNT(*) FROM app_users")).scalar() == 0:
+            salt, pw_hash = hash_password(DEFAULT_PASSWORD)
+            con.execute(text("""
+                INSERT INTO app_users(user_key,username,salt,password_hash,role,updated_at)
+                VALUES(:k,:n,:s,:h,'admin',:u)
+                ON CONFLICT(user_key) DO NOTHING
+            """), {"k": user_key(DEFAULT_USER), "n": DEFAULT_USER, "s": salt, "h": pw_hash, "u": now_iso()})
+
+def get_user(key):
+    with ENGINE.connect() as con:
+        row = con.execute(
+            text("SELECT user_key,username,salt,password_hash,role FROM app_users WHERE user_key=:k"),
+            {"k": key},
+        ).mappings().fetchone()
+    return dict(row) if row else None
+
+def list_users():
+    with ENGINE.connect() as con:
+        rows = con.execute(
+            text("SELECT user_key,username,role,updated_at FROM app_users ORDER BY user_key")
+        ).mappings().fetchall()
+    return [dict(r) for r in rows]
+
+@st.cache_resource(show_spinner=False)
+def login_guard():
+    """Failed-login counter shared by every browser session of this app process."""
+    return {"lock": threading.Lock(), "fails": {}}
+
+def authenticate(username, password):
+    """Return (user, None) on success, otherwise (None, error message)."""
+    key = user_key(username)
+    guard = login_guard()
+    with guard["lock"]:
+        count, locked_until = guard["fails"].get(key, (0, 0.0))
+        wait = locked_until - time.time()
+        if wait > 0:
+            return None, f"ใส่รหัสผิดหลายครั้ง กรุณารอ {int(wait) + 1} วินาที"
+        user = get_user(key)
+        # Hash even for an unknown user, so response time does not reveal which names exist.
+        _, attempt = hash_password(password, user["salt"] if user else "00" * 16)
+        if user and hmac.compare_digest(attempt, user["password_hash"]):
+            guard["fails"].pop(key, None)
+            return user, None
+        count += 1
+        if count >= MAX_FAILED_LOGINS:
+            guard["fails"][key] = (0, time.time() + LOCK_SECONDS)
+        else:
+            guard["fails"][key] = (count, 0.0)
+    return None, "User หรือ Password ไม่ถูกต้อง"
+
+def check_credentials(username, password, confirm, password_required):
+    """Validate form input; return an error message or None."""
+    if not username.strip():
+        return "กรุณากรอก User"
+    if password_required and not password:
+        return "กรุณากรอก Password"
+    if password or confirm:
+        if len(password) < MIN_PASSWORD_LEN:
+            return f"Password ต้องมีอย่างน้อย {MIN_PASSWORD_LEN} ตัวอักษร"
+        if password != confirm:
+            return "Password และยืนยัน Password ไม่ตรงกัน"
+    return None
+
+def create_user(username, password, confirm, role):
+    error = check_credentials(username, password, confirm, password_required=True)
+    if error:
+        return error
+    key = user_key(username)
+    if get_user(key):
+        return "มี User นี้อยู่แล้ว"
+    salt, pw_hash = hash_password(password)
+    with ENGINE.begin() as con:
+        con.execute(text("""
+            INSERT INTO app_users(user_key,username,salt,password_hash,role,updated_at)
+            VALUES(:k,:n,:s,:h,:r,:u)
+        """), {"k": key, "n": username.strip(), "s": salt, "h": pw_hash, "r": role, "u": now_iso()})
+    return None
+
+def admin_count():
+    return sum(1 for u in list_users() if u["role"] == "admin")
+
+def update_user(old_key, username, password, confirm, role):
+    """Change name / password / role. A blank password keeps the current one."""
+    error = check_credentials(username, password, confirm, password_required=False)
+    if error:
+        return error
+    user = get_user(old_key)
+    if not user:
+        return "ไม่พบ User นี้ (อาจถูกลบไปแล้ว)"
+    new_key = user_key(username)
+    if new_key != old_key and get_user(new_key):
+        return "มี User ชื่อนี้อยู่แล้ว"
+    if user["role"] == "admin" and role != "admin" and admin_count() <= 1:
+        return "ต้องมีผู้ดูแลระบบอย่างน้อย 1 คน"
+    salt, pw_hash = hash_password(password) if password else (user["salt"], user["password_hash"])
+    with ENGINE.begin() as con:
+        con.execute(text("""
+            UPDATE app_users SET user_key=:k, username=:n, salt=:s, password_hash=:h, role=:r, updated_at=:u
+            WHERE user_key=:old
+        """), {"k": new_key, "n": username.strip(), "s": salt, "h": pw_hash, "r": role,
+               "u": now_iso(), "old": old_key})
+    return None
+
+def delete_user(key, current_key):
+    if key == current_key:
+        return "ไม่สามารถลบ User ที่กำลังใช้งานอยู่"
+    user = get_user(key)
+    if not user:
+        return "ไม่พบ User นี้ (อาจถูกลบไปแล้ว)"
+    if user["role"] == "admin" and admin_count() <= 1:
+        return "ต้องมีผู้ดูแลระบบอย่างน้อย 1 คน"
+    with ENGINE.begin() as con:
+        con.execute(text("DELETE FROM app_users WHERE user_key=:k"), {"k": key})
+    return None
+
+def sign_in(user):
+    st.session_state["auth_key"] = user["user_key"]
+    st.session_state["auth_stamp"] = user["password_hash"]
+
+def require_login():
+    """Return the signed-in user, or show the login page and stop the app."""
+    key = st.session_state.get("auth_key")
+    if key:
+        user = get_user(key)
+        # Re-checked on every rerun: a deleted user or changed password is signed out.
+        if user and hmac.compare_digest(user["password_hash"], st.session_state.get("auth_stamp", "")):
+            return user
+        st.session_state.clear()
+
+    st.markdown("""
+    <style>
+    [data-testid="stForm"] { background:#fff; border:1px solid #c6d0f1; border-radius:18px; padding:22px 24px;
+      box-shadow:0 10px 24px rgba(52,70,170,.22); }
+    [data-testid="stFormSubmitButton"] button { background:linear-gradient(135deg,#5766ff,#3a3de0) !important;
+      border:1px solid #3037c4 !important; border-radius:12px !important; }
+    [data-testid="stFormSubmitButton"] button * { color:#fff !important; font-weight:700 !important; }
+    </style>
+    """, unsafe_allow_html=True)
+    _, middle, _ = st.columns([1, 1.2, 1])
+    with middle:
+        st.markdown("""
+        <div class="hero" style="margin-top:8vh">
+         <div><div class="hero-title">🔒 เข้าสู่ระบบ</div>
+         <div class="hero-sub">DATA ENTRY (DCSB) • RECEIVING FORECAST DASHBOARD</div></div>
+         <div class="hero-logo" style="white-space:nowrap">CP ALL</div>
+        </div>
+        """, unsafe_allow_html=True)
+        with st.form("login_form"):
+            username = st.text_input("User", key="login_user")
+            password = st.text_input("Password", type="password", key="login_password")
+            submitted = st.form_submit_button("เข้าสู่ระบบ", use_container_width=True)
+        if submitted:
+            user, error = authenticate(username, password)
+            if user:
+                sign_in(user)
+                del st.session_state["login_password"]
+                st.rerun()
+            st.error(error)
+    st.stop()
+
+def finish_user_change(message):
+    """Show a message after rerun and reset the account forms."""
+    st.session_state["auth_flash"] = message
+    st.session_state["auth_ver"] = st.session_state.get("auth_ver", 0) + 1
+    st.rerun()
+
+def render_account_panel(me):
+    """Sidebar: current user, logout, and account management."""
+    st.caption(f"👤 {me['username']} · {ROLE_LABELS.get(me['role'], me['role'])}")
+    if st.button("🚪 ออกจากระบบ", key="auth_logout", use_container_width=True):
+        st.session_state.clear()
+        st.rerun()
+
+    is_admin = me["role"] == "admin"
+    ver = st.session_state.get("auth_ver", 0)
+    title = "🔐 จัดการ User & Password" if is_admin else "🔐 เปลี่ยน User & Password"
+    with st.expander(title, expanded=False):
+        flash = st.session_state.pop("auth_flash", None)
+        if flash:
+            st.success(flash)
+        if is_admin:
+            users = list_users()
+            st.dataframe(
+                pd.DataFrame([{"User": u["username"], "สิทธิ์": ROLE_LABELS.get(u["role"], u["role"])} for u in users]),
+                use_container_width=True, hide_index=True,
+            )
+            action = st.selectbox("เลือกรายการ", ["✏️ แก้ไข", "➕ เพิ่ม", "🗑️ ลบ"], key="auth_action")
+        else:
+            users = [me]
+            action = "✏️ แก้ไข"
+        names = {u["user_key"]: u["username"] for u in users}
+
+        if action == "➕ เพิ่ม":
+            with st.form(f"auth_add_form_{ver}"):
+                name = st.text_input("User ใหม่", key=f"auth_add_name_{ver}")
+                pw = st.text_input("Password", type="password", key=f"auth_add_pw_{ver}")
+                pw2 = st.text_input("ยืนยัน Password", type="password", key=f"auth_add_pw2_{ver}")
+                role = st.selectbox("สิทธิ์", ["user", "admin"], format_func=ROLE_LABELS.get, key=f"auth_add_role_{ver}")
+                ok = st.form_submit_button("➕ เพิ่ม User", use_container_width=True)
+            if ok:
+                error = create_user(name, pw, pw2, role)
+                if error:
+                    st.error(error)
+                else:
+                    finish_user_change(f"เพิ่ม User {name.strip()} แล้ว")
+
+        elif action == "✏️ แก้ไข":
+            keys = list(names)
+            target = st.selectbox(
+                "User ที่ต้องการแก้ไข", keys, index=keys.index(me["user_key"]),
+                format_func=names.get, key=f"auth_edit_pick_{ver}",
+            ) if is_admin else me["user_key"]
+            current = get_user(target)
+            with st.form(f"auth_edit_form_{target}_{ver}"):
+                name = st.text_input("User", value=current["username"], key=f"auth_edit_name_{target}_{ver}")
+                pw = st.text_input("Password ใหม่", type="password", key=f"auth_edit_pw_{target}_{ver}",
+                                   help="เว้นว่างไว้ถ้าไม่ต้องการเปลี่ยน")
+                pw2 = st.text_input("ยืนยัน Password ใหม่", type="password", key=f"auth_edit_pw2_{target}_{ver}")
+                role = current["role"]
+                if is_admin:
+                    roles = ["user", "admin"]
+                    role = st.selectbox("สิทธิ์", roles, index=roles.index(role), format_func=ROLE_LABELS.get,
+                                        key=f"auth_edit_role_{target}_{ver}")
+                # A normal user must confirm the current password before changing the account.
+                old_pw = "" if is_admin else st.text_input(
+                    "Password ปัจจุบัน", type="password", key=f"auth_edit_old_{ver}")
+                ok = st.form_submit_button("💾 บันทึกการแก้ไข", use_container_width=True)
+            if ok:
+                error = None
+                if not is_admin and not hmac.compare_digest(
+                        hash_password(old_pw, current["salt"])[1], current["password_hash"]):
+                    error = "Password ปัจจุบันไม่ถูกต้อง"
+                error = error or update_user(target, name, pw, pw2, role)
+                if error:
+                    st.error(error)
+                else:
+                    if target == me["user_key"]:
+                        sign_in(get_user(user_key(name)))  # stay signed in after editing yourself
+                    finish_user_change("บันทึกการแก้ไขแล้ว")
+
+        else:
+            others = [k for k in names if k != me["user_key"]]
+            if not others:
+                st.info("ไม่มี User อื่นให้ลบ")
+            else:
+                with st.form(f"auth_delete_form_{ver}"):
+                    target = st.selectbox("User ที่ต้องการลบ", others, format_func=names.get,
+                                          key=f"auth_del_pick_{ver}")
+                    sure = st.checkbox("ยืนยันการลบ", key=f"auth_del_sure_{ver}")
+                    ok = st.form_submit_button("🗑️ ลบ User", use_container_width=True)
+                if ok:
+                    if not sure:
+                        st.warning("กรุณาติ๊ก 'ยืนยันการลบ' ก่อน")
+                    else:
+                        error = delete_user(target, me["user_key"])
+                        if error:
+                            st.error(error)
+                        else:
+                            finish_user_change(f"ลบ User {names[target]} แล้ว")
+
+
 try:
     init_db()
     migrate_db()
+    init_auth_db()
 except Exception as e:
     st.error(f"เชื่อมต่อฐานข้อมูลไม่สำเร็จ: {e}")
     st.stop()
+
+current_user = require_login()
 
 # One-time migration: if an RP01 file exists from the old version but nothing is stored yet.
 if not list_snapshot_dates() and os.path.exists(RP01_PATH):
@@ -458,6 +757,7 @@ with st.sidebar:
         st.caption("💾 ฐานข้อมูลถาวร เชื่อมต่อแล้ว — ข้อมูลไม่หายเมื่อรีสตาร์ท")
     else:
         st.caption("⚠️ ใช้ไฟล์ชั่วคราว — ข้อมูลจะหายเมื่อแอปรีสตาร์ท (ตั้งค่า secrets [database] เพื่อเก็บถาวร)")
+    render_account_panel(current_user)
 
     with st.expander("📂 IMPORT RP01", expanded=False):
         rp01_upload = st.file_uploader(
