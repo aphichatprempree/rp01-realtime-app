@@ -626,8 +626,7 @@ _RM_MAX = 5  # จำได้สูงสุดกี่บัญชีต่�
 
 def remember_supported():
     try:
-        st.context.cookies
-        return True
+        return st.context.cookies is not None
     except Exception:
         return False
 
@@ -962,7 +961,7 @@ with st.sidebar:
     if IS_PERSISTENT:
         st.caption("💾 ฐานข้อมูลถาวร เชื่อมต่อแล้ว — ข้อมูลไม่หายเมื่อรีสตาร์ท")
     else:
-        st.caption("")
+        st.caption("⚠️ ใช้ไฟล์ชั่วคราว — ข้อมูลจะหายเมื่อแอปรีสตาร์ท (ตั้งค่า secrets [database] เพื่อเก็บถาวร)")
     render_account_panel(current_user)
 
     with st.expander("📂 IMPORT RP01", expanded=False):
