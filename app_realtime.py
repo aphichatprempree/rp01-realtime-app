@@ -793,14 +793,27 @@ def require_login():
     [data-testid="stFormSubmitButton"] button * { color:#fff !important; font-weight:700 !important; }
     </style>
     """, unsafe_allow_html=True)
-    _, middle, _ = st.columns([1, 1.2, 1])
+    _, middle, _ = st.columns([1, 1.7, 1])
     with middle:
         st.markdown("""
-        <div class="hero" style="margin-top:8vh">
-         <div><div class="hero-title">📦 รายงานประมาณการรับสินค้า</div>
-         <div class="hero-sub">โปรแกรมบันทึกข้อมูลการรับสินค้า (Data Entry) · ศูนย์กระจายสินค้า DCSB</div>
-         <div class="hero-sub" style="margin-top:6px">🔒 กรุณาเข้าสู่ระบบเพื่อใช้งาน</div></div>
-         <div class="hero-logo" style="white-space:nowrap">CP ALL</div>
+        <style>
+        .login-hero { margin-top:7vh; padding:22px 26px; align-items:center; }
+        .login-hero .lh-text { min-width:0; }
+        .login-hero .lh-title { font-size:clamp(20px,1.9vw,28px); font-weight:800; line-height:1.3;
+          white-space:nowrap; letter-spacing:.01em; }
+        .login-hero .lh-sub { font-size:14px; opacity:.92; margin-top:6px; line-height:1.55; }
+        .login-hero .lh-badge { display:inline-block; margin-top:10px; padding:4px 12px; border-radius:999px;
+          background:rgba(255,255,255,.18); border:1px solid rgba(255,255,255,.35); font-size:13px; }
+        .login-hero .hero-logo { flex:none; white-space:nowrap; font-size:22px; padding:8px 14px; }
+        @media (max-width: 900px) { .login-hero .lh-title { white-space:normal; } }
+        </style>
+        <div class="hero login-hero">
+         <div class="lh-text">
+          <div class="lh-title">📦 รายงานประมาณการรับสินค้า</div>
+          <div class="lh-sub">โปรแกรมบันทึกข้อมูลการรับสินค้า (Data Entry)<br>ศูนย์กระจายสินค้า DCSB</div>
+          <div class="lh-badge">🔒 กรุณาเข้าสู่ระบบเพื่อใช้งาน</div>
+         </div>
+         <div class="hero-logo">CP ALL</div>
         </div>
         """, unsafe_allow_html=True)
         show_idle_notice()
