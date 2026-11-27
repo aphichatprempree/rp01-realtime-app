@@ -797,8 +797,9 @@ def require_login():
     with middle:
         st.markdown("""
         <div class="hero" style="margin-top:8vh">
-         <div><div class="hero-title">🔒 เข้าสู่ระบบ</div>
-         <div class="hero-sub">DATA ENTRY (DCSB) • RECEIVING FORECAST DASHBOARD</div></div>
+         <div><div class="hero-title">📦 รายงานประมาณการรับสินค้า</div>
+         <div class="hero-sub">โปรแกรมบันทึกข้อมูลการรับสินค้า (Data Entry) · ศูนย์กระจายสินค้า DCSB</div>
+         <div class="hero-sub" style="margin-top:6px">🔒 กรุณาเข้าสู่ระบบเพื่อใช้งาน</div></div>
          <div class="hero-logo" style="white-space:nowrap">CP ALL</div>
         </div>
         """, unsafe_allow_html=True)
