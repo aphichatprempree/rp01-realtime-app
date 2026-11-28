@@ -8,6 +8,7 @@ import re
 import html
 import hashlib
 import hmac
+import numbers
 import pickle
 import threading
 import time
@@ -190,6 +191,16 @@ div[data-testid="stMetric"] label {font-weight:700;color:#28456e!important;}div[
 .stButton button,.stDownloadButton button {border-radius:10px!important;font-weight:700!important;min-height:42px;}
 div[data-testid="stDataFrame"] {border:1px solid #c4d9f1;border-radius:9px;overflow:hidden;}
 hr {border-color:#c7ddf5;}
+/* Big-font HTML tables (DCSBx / DCSB / Special Suppliers / PMA TYP) */
+/* Same size as the original st.dataframe (rows 35px, full width) — only the font is bigger */
+.big-tbl-wrap { overflow:auto; border:1px solid #c4d9f1; border-radius:9px; background:#fff; }
+.big-tbl { width:100%; table-layout:fixed; border-collapse:collapse; font-size:18px; }
+.big-tbl th, .big-tbl td { height:35px; padding:0 8px; line-height:35px; box-sizing:border-box;
+  white-space:nowrap; overflow:hidden; text-overflow:ellipsis; text-align:center; }
+.big-tbl th { position:sticky; top:0; z-index:1; background:#f0f3fa; color:#10234b; font-weight:800; font-size:17px;
+  border-bottom:1px solid #c4d9f1; }
+.big-tbl td { color:#071d4a; font-weight:600; border-bottom:1px solid #e9eef7; }
+.big-tbl tbody tr:hover { background:#eef2ff; }
 @media print { section[data-testid="stSidebar"],button,.stDownloadButton {display:none!important;} .stApp {background:#fff!important;} }
 </style>
 """, unsafe_allow_html=True)
@@ -392,6 +403,35 @@ def section(title, color=""):
 
 def section_end():
     st.markdown("</div></div>", unsafe_allow_html=True)
+
+def _fmt_cell(v):
+    if v is None or (isinstance(v, float) and pd.isna(v)):
+        return ""
+    if isinstance(v, numbers.Integral) and not isinstance(v, bool):
+        return f"{int(v):,}"
+    if isinstance(v, numbers.Real):
+        v = float(v)
+        if pd.isna(v):
+            return ""
+        return f"{v:,.0f}" if v.is_integer() else f"{v:,.2f}"
+    return str(v)
+
+def big_table(frame, max_height=None):
+    """ตาราง HTML ตัวอักษรใหญ่ (ใช้แทน st.dataframe)"""
+    head = "".join(f"<th>{html.escape(str(c))}</th>" for c in frame.columns)
+    if frame.empty:
+        body = f'<tr><td colspan="{max(len(frame.columns), 1)}">ไม่มีข้อมูล</td></tr>'
+    else:
+        body = "".join(
+            "<tr>" + "".join(f'<td title="{html.escape(_fmt_cell(v))}">{html.escape(_fmt_cell(v))}</td>' for v in row) + "</tr>"
+            for row in frame.itertuples(index=False)
+        )
+    style = f"max-height:{max_height}px;" if max_height else ""
+    st.markdown(
+        f'<div class="big-tbl-wrap" style="{style}"><table class="big-tbl">'
+        f'<thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div>',
+        unsafe_allow_html=True,
+    )
 
 
 def save_rp01_snapshots(raw_df):
@@ -1194,7 +1234,7 @@ with dc1:
         "Pallets":f"{pallet_sum(dcsbx_df):,.0f}","PO":unique_po_count(dcsbx_df),
         "%":f"{share(dcsbx_df):.1f}%"
     }])
-    st.dataframe(dcsbx_table, use_container_width=True, hide_index=True)
+    big_table(dcsbx_table)
 with dc2:
     st.markdown('<div class="panel-head cyan" style="border-radius:8px">DCSB (Normal)</div>', unsafe_allow_html=True)
     dcsb_table = pd.DataFrame([{
@@ -1202,7 +1242,7 @@ with dc2:
         "Pallets":f"{pallet_sum(dcsb_df):,.0f}","PO":unique_po_count(dcsb_df),
         "%":f"{share(dcsb_df):.1f}%"
     }])
-    st.dataframe(dcsb_table, use_container_width=True, hide_index=True)
+    big_table(dcsb_table)
 st.markdown("</div></div>", unsafe_allow_html=True)
 
 # Supplier special categories
@@ -1236,7 +1276,7 @@ if vendor_id_col:
             "Sum of UOM Qty":special["_UOM"],
             "Status":special["Status"],
         })
-        st.dataframe(view, use_container_width=True, hide_index=True)
+        big_table(view, max_height=388)
         st.metric("รวมยอด Supplier พิเศษ", f"{view['Sum of Pallets Qty'].sum():,.0f} พาเลท",
                   f"{len(view):,} รายการ")
     else:
@@ -1266,7 +1306,7 @@ else:
     k1.metric("ยอด Pallets รวม", f"{total_pma_pallets:,.0f} พาเลท")
     k2.metric("จำนวน PMA", f"{total_pma_count:,} หมายเลข")
     k3.metric("จำนวน PMA TYP", f"{total_types:,} ประเภท")
-    st.dataframe(pma_summary, use_container_width=True, hide_index=True)
+    big_table(pma_summary)
 st.markdown("</div></div>", unsafe_allow_html=True)
 
 # Ti / Hi validation
