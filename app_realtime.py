@@ -1153,7 +1153,7 @@ total_sup = df[vendor_id_col].nunique() if vendor_id_col else (df[vendor_name_co
 total_item = df[item_col].nunique() if item_col else 0
 total_uom = float(df["_UOM"].sum())
 raw_pallets = float(df["_PALLETS"].sum())
-total_pallets = max(0.0, raw_pallets + float(postpone_in) - float(postpone_out))
+total_pallets = raw_pallets  # ยอดเต็ม ยังไม่หักงานเลื่อน (สรุปยอดคงเหลือในแถบแจ้งเตือน)
 
 # Assign actual RP01 records to shifts using the time/slot column.
 # Night: 00:00-05:00; morning: everything else (including unreadable times).
@@ -1201,7 +1201,7 @@ kpis = [
     ("👥","Total Sup.",f"{total_sup:,}",""),
     ("📦","Item",f"{total_item:,}",""),
     ("🛢️","UOM Qty",f"{total_uom:,.0f}",""),
-    ("🪵","Net Pallets",f"{total_pallets:,.0f}",f"ปรับเข้า +{postpone_in:,.0f} / ออก -{postpone_out:,.0f}"),
+    ("🪵","Net Pallets",f"{total_pallets:,.0f}","ยอดเต็ม (ยังไม่หักงานเลื่อน)"),
     ("📋","PO รวมทั้งหมด",f"{total_po:,}",f"กะดึก {night_po:,} + กะเช้า {morning_po:,} PO"),
     ("🌙","กะดึก (17:00-05:00)",f"{night_pallets:,.0f}",f"{night_po:,} PO ({night_pct:.1f}%)"),
     ("☀️","กะเช้า (05:00-17:00)",f"{morning_pallets:,.0f}",f"{morning_po:,} PO ({morning_pct:.1f}%)"),
@@ -1232,6 +1232,14 @@ if postpone_in or postpone_out:
 
     cards = (pp_card("in", "เลื่อนเข้า", postpone_in, "จากวันที่", postpone_from)
              + pp_card("out", "เลื่อนออก", postpone_out, "ไปวันที่", postpone_to))
+    net_pallets = max(0.0, raw_pallets + float(postpone_in) - float(postpone_out))
+    steps = f"ยอดเต็ม {raw_pallets:,.0f}"
+    if postpone_out:
+        steps += f" - เลื่อนออก {postpone_out:,.0f}"
+    if postpone_in:
+        steps += f" + เลื่อนเข้า {postpone_in:,.0f}"
+    cards += (f'<div class="pp-card pp-sum"><div class="pp-label">{steps}</div>'
+              f'<div class="pp-num">= เหลือ {net_pallets:,.0f} พาเลท</div></div>')
     note_html = f'<div class="pp-note">หมายเหตุ: {html.escape(str(postpone_note))}</div>' if postpone_note else ""
     st.markdown(
         "<style>"
@@ -1244,6 +1252,7 @@ if postpone_in or postpone_out:
         ".pp-in{background:#ebfbee;border-color:#2b8a3e;--pp:#1b6b2f}"
         ".pp-out{background:#fff4e6;border-color:#e8590c;--pp:#a63d00}"
         ".pp-zero{background:#f1f3f5;border-color:#ced4da;--pp:#495057}"
+        ".pp-sum{flex-basis:100%;background:#e7f0ff;border-color:#1c4fb8;--pp:#123a8c}"
         ".pp-card div{color:var(--pp)!important;-webkit-text-fill-color:var(--pp)!important}"
         ".pp-label{font-size:17px;font-weight:600}"
         ".pp-num{font-size:24px;font-weight:800}"
