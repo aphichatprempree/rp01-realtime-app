@@ -1216,11 +1216,45 @@ for i,(icon,label,value,note) in enumerate(kpis):
     )
 
 if postpone_in or postpone_out:
-    st.warning(f"⚠️ มีการปรับแผนเลื่อนส่ง: เข้า +{postpone_in:,.0f} พาเลท"
-               + (f" (เลื่อนมาจากวันที่ {fmt_date(postpone_from)})" if postpone_in and postpone_from else "")
-               + f" | ออก -{postpone_out:,.0f} พาเลท"
-               + (f" (เลื่อนไปวันที่ {fmt_date(postpone_to)})" if postpone_out and postpone_to else "")
-               + (f" | หมายเหตุ: {postpone_note}" if postpone_note else ""))
+    # แถบแจ้งเตือนเลื่อนส่ง: หัวแถบแดงกะพริบ (แบบ A) + การ์ดยอดเข้า/ออก (แบบ B)
+    def pp_card(kind, title, value, date_label, date_value):
+        if value:
+            amount = f"{'+' if kind == 'in' else '-'}{value:,.0f}"
+            detail = f"{date_label} {fmt_date(date_value) if date_value else '(ไม่ระบุ)'}"
+            css = f"pp-card pp-{kind}"
+        else:
+            amount = "+0" if kind == "in" else "-0"
+            detail = f"ไม่มียอด{title}"
+            css = "pp-card pp-zero"
+        return (f'<div class="{css}"><div class="pp-label">{title}</div>'
+                f'<div class="pp-num">{amount} พาเลท</div>'
+                f'<div class="pp-date">{html.escape(detail)}</div></div>')
+
+    cards = (pp_card("in", "เลื่อนเข้า", postpone_in, "จากวันที่", postpone_from)
+             + pp_card("out", "เลื่อนออก", postpone_out, "ไปวันที่", postpone_to))
+    note_html = f'<div class="pp-note">หมายเหตุ: {html.escape(str(postpone_note))}</div>' if postpone_note else ""
+    st.markdown(
+        "<style>"
+        "@keyframes pp-blink{50%{border-color:#ffd43b}}"
+        ".pp-alert{background:#c92a2a;border:4px solid #c92a2a;border-radius:12px;margin:8px 0 14px;"
+        "animation:pp-blink 1.2s infinite}"
+        ".pp-alert .pp-title{color:#fff!important;-webkit-text-fill-color:#fff!important;font-size:22px;font-weight:700;padding:8px 14px 10px}"
+        ".pp-body{display:flex;flex-wrap:wrap;gap:12px;background:#fff;border-radius:8px;padding:12px}"
+        ".pp-card{flex:1;min-width:220px;text-align:center;border:2px solid;border-radius:10px;padding:10px}"
+        ".pp-in{background:#ebfbee;border-color:#2b8a3e;--pp:#1b6b2f}"
+        ".pp-out{background:#fff4e6;border-color:#e8590c;--pp:#a63d00}"
+        ".pp-zero{background:#f1f3f5;border-color:#ced4da;--pp:#495057}"
+        ".pp-card div{color:var(--pp)!important;-webkit-text-fill-color:var(--pp)!important}"
+        ".pp-label{font-size:16px;font-weight:600}"
+        ".pp-num{font-size:34px;font-weight:800;line-height:1.3}"
+        ".pp-date{font-size:26px;font-weight:800}"
+        ".pp-note{flex-basis:100%;color:#212529!important;font-size:15px;font-weight:600}"
+        "@media (prefers-reduced-motion:reduce){.pp-alert{animation:none}}"
+        "</style>"
+        '<div class="pp-alert" role="alert"><div class="pp-title">⚠️ แจ้งเตือน: มีการเลื่อนส่งสินค้า</div>'
+        f'<div class="pp-body">{cards}{note_html}</div></div>',
+        unsafe_allow_html=True
+    )
 else:
     st.caption("ℹ️ แสดงยอดพาเลทตามแผนปกติ ไม่มีการปรับเลื่อนส่งในวันที่เลือก")
 
