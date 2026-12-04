@@ -1250,43 +1250,43 @@ for i,(icon,label,value,note) in enumerate(kpis):
         unsafe_allow_html=True
     )
 
-if postpone_in or postpone_out:
-    st.markdown(
-        "<style>@keyframes pp-blink{50%{border-color:#ffd43b}}"
-        ".pp-alert{background:#c92a2a;border:3px solid #c92a2a;border-radius:8px;padding:8px 14px;margin:8px 0;"
-        "color:#fff!important;font-size:20px;font-weight:800;animation:pp-blink 1.2s infinite}"
-        "@media (prefers-reduced-motion:reduce){.pp-alert{animation:none}}</style>"
-        '<div class="pp-alert" role="alert">⚠️ แจ้งเตือน: มีการเลื่อนส่งสินค้า</div>',
-        unsafe_allow_html=True)
-    if postpone_in and not has_data:
-        st.warning(f"📥 มีงานเลื่อนเข้า {postpone_in:,.0f} พาเลท แต่วันที่ {fmt_date(selected_date)} ยังไม่ได้ Import RP01")
-    if postpone_out and not has_data:
-        st.warning(f"📤 มีงานเลื่อนออก {postpone_out:,.0f} พาเลท จะหักยอดเมื่อ Import RP01 ของวันนี้")
-    k1, k2, k3, k4 = st.columns(4)
-    k1.metric("ยอดตาม RP01", f"{raw_pallets:,.0f}" if has_data else "รอ Import")
-    k2.metric("📤 เลื่อนออก (-)", f"{postpone_out:,.0f}")
-    k3.metric("📥 เลื่อนเข้า (+)", f"{postpone_in:,.0f}")
-    k4.metric("ยอดสุทธิ (พาเลท)", f"{net_pallets:,.0f}")
-    if has_data and postpone_out > raw_pallets + postpone_in:
-        st.error("ยอดเลื่อนออกมากกว่ายอดที่มี กรุณาตรวจสอบรายการ")
-    detail = [{"ประเภท": "📥 เลื่อนเข้า", "จากวันที่": move_date(m["from"]), "ไปวันที่": move_date(m["to"]),
-               "พาเลท": m["pallets"], "หมายเหตุ": m["note"]} for m in moves_in]
-    detail += [{"ประเภท": "📤 เลื่อนออก", "จากวันที่": move_date(m["from"]), "ไปวันที่": move_date(m["to"]),
-                "พาเลท": m["pallets"], "หมายเหตุ": m["note"]} for m in moves_out]
-    big_table(pd.DataFrame(detail))
-    st.caption("ยอดแยกกะ / DCSBx / DCSB / PMA ด้านล่างเป็นยอดตาม RP01 ยังไม่รวมงานเลื่อน")
-else:
-    st.caption("ℹ️ แสดงยอดพาเลทตามแผนปกติ ไม่มีการปรับเลื่อนส่งในวันที่เลือก")
+# แจ้งเตือนงานเลื่อน: กล่องเดียว เท่าที่จำเป็น
+def pp_line(sign, label, m, date_key):
+    note = f" ({html.escape(m['note'])})" if m["note"] else ""
+    return f"<div>{sign} {label} {move_date(m[date_key])} <b>{m['pallets']:,.0f}</b> พาเลท{note}</div>"
 
-# แจ้งเตือนงานเลื่อนเข้าของวันอื่นที่ยังไม่ได้ Import (ตั้งแต่วันนี้เป็นต้นไป)
+pp_lines = [pp_line("📤", "เลื่อนไป", m, "to") for m in moves_out]
+pp_lines += [pp_line("📥", "เลื่อนมาจาก", m, "from") for m in moves_in]
+if pp_lines:
+    if not has_data:
+        total_line = "⏳ รอ Import RP01"
+    else:
+        total_line = f"{raw_pallets:,.0f}"
+        if postpone_out:
+            total_line += f" − {postpone_out:,.0f}"
+        if postpone_in:
+            total_line += f" + {postpone_in:,.0f}"
+        total_line += f" = <b>เหลือ {net_pallets:,.0f} พาเลท</b>"
+        if postpone_out > raw_pallets + postpone_in:
+            total_line += " ⚠️ ยอดเลื่อนออกเกินยอดที่มี"
+    pp_lines.append(f"<div>{total_line}</div>")
+
+# วันอื่น (ตั้งแต่วันนี้) ที่รับงานเลื่อนแต่ยังไม่ Import และไม่ได้แสดงในรายการด้านบนแล้ว
 today_th = str(dt.datetime.now(dt.timezone(dt.timedelta(hours=7))).date())
+shown = {day_key} | {m["to"] for m in moves_out}
 imported = {str(d) for d in list_snapshot_dates()}
 waiting = {}
 for m in list_moves():
-    if m["to"] >= today_th and m["to"] != day_key and m["to"] not in imported:
+    if m["to"] >= today_th and m["to"] not in shown and m["to"] not in imported:
         waiting[m["to"]] = waiting.get(m["to"], 0.0) + m["pallets"]
-for day, qty in sorted(waiting.items()):
-    st.warning(f"🔔 วันที่ {fmt_date(day)} มีงานเลื่อนเข้า {qty:,.0f} พาเลท (ยังไม่ได้ Import RP01)")
+pp_lines += [f"<div>🔔 {fmt_date(day)} มีงานเลื่อนเข้า <b>{qty:,.0f}</b> พาเลท (รอ Import)</div>"
+             for day, qty in sorted(waiting.items())]
+
+if pp_lines:
+    st.markdown(
+        '<div role="alert" style="background:#fff5f5;border-left:6px solid #c92a2a;border-radius:8px;'
+        'padding:10px 16px;margin:8px 0;color:#7a1414;font-size:17px;line-height:1.8">'
+        + "".join(pp_lines) + "</div>", unsafe_allow_html=True)
 
 # DCSBx and DCSB tables
 st.markdown('<div class="panel"><div class="panel-head">📊 DCSBx / DCSB — สรุปแยกประเภทพื้นที่จัดเก็บ</div><div class="panel-body">', unsafe_allow_html=True)
