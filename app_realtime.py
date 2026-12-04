@@ -1312,27 +1312,7 @@ if pp_body:
         '<div style="background:#c92a2a;color:#fff;padding:5px 12px;font-size:15px;font-weight:800">'
         '⚠️ งานเลื่อนส่ง</div>' + "".join(pp_body) + "</div>", unsafe_allow_html=True)
 
-# DCSBx and DCSB tables
-st.markdown('<div class="panel"><div class="panel-head">📊 DCSBx / DCSB — สรุปแยกประเภทพื้นที่จัดเก็บ</div><div class="panel-body">', unsafe_allow_html=True)
-dc1, dc2 = st.columns(2)
-with dc1:
-    st.markdown('<div class="panel-head" style="border-radius:8px">DCSBx (ASRS_ITEM)</div>', unsafe_allow_html=True)
-    dcsbx_table = pd.DataFrame([{
-        "วันที่":fmt_date(selected_date),"Item":unique_item_count(dcsbx_df),
-        "Pallets":f"{pallet_sum(dcsbx_df):,.0f}","PO":unique_po_count(dcsbx_df),
-        "%":f"{share(dcsbx_df):.1f}%"
-    }])
-    big_table(dcsbx_table)
-with dc2:
-    st.markdown('<div class="panel-head cyan" style="border-radius:8px">DCSB (Normal)</div>', unsafe_allow_html=True)
-    dcsb_table = pd.DataFrame([{
-        "วันที่":fmt_date(selected_date),"Item":unique_item_count(dcsb_df),
-        "Pallets":f"{pallet_sum(dcsb_df):,.0f}","PO":unique_po_count(dcsb_df),
-        "%":f"{share(dcsb_df):.1f}%"
-    }])
-    big_table(dcsb_table)
-st.markdown("</div></div>", unsafe_allow_html=True)
-
+# ------------- สรุปแบบกระชับ: พื้นที่จัดเก็บ / PMA TYP / Supplier พิเศษ -------------
 # Supplier special categories
 stamp_vendors = {"70979","21189","2055418"}
 card_vendors = {"592","3751","3924","12457","12790","12810","12922","12990","13725","17157",
@@ -1340,62 +1320,94 @@ card_vendors = {"592","3751","3924","12457","12790","12810","12922","12990","137
 "72204","72215","73204","73208","1101530","FS","73005","1102038","2052496","2053616",}
 coins_vendors = {"21265","21541","21653","21738","40334","40352","40678","41068",}
 
-st.markdown('<div class="panel"><div class="panel-head">🏷️ Vendors STAMP, CARD & COINS (Special Suppliers)</div><div class="panel-body">', unsafe_allow_html=True)
-if vendor_id_col:
-    special = df.copy()
-    special["_VENDOR_ID"] = clean_po(special[vendor_id_col])
-    def supplier_type(v):
-        if v in stamp_vendors: return "STAMP"
-        if v in card_vendors: return "CARD"
-        if v in coins_vendors: return "COINS"
-        return ""
-    special["Status"] = special["_VENDOR_ID"].map(supplier_type)
-    special = special[special["Status"] != ""]
-    if status_filter != "ทั้งหมด":
-        special = special[special["Status"] == status_filter]
-    name_col = vendor_name_col or vendor_id_col
-    if not special.empty:
-        special = special.drop_duplicates(subset=["_PO"])
-        view = pd.DataFrame({
-            "Vendor ID":special["_VENDOR_ID"],
-            "Vendor Name":special[name_col].astype(str),
-            "P/O":special["_PO"],
-            "Sum of Pallets Qty":special["_PALLETS"],
-            "Sum of UOM Qty":special["_UOM"],
-            "Status":special["Status"],
-        })
-        big_table(view, max_height=388)
-        st.metric("รวมยอด Supplier พิเศษ", f"{view['Sum of Pallets Qty'].sum():,.0f} พาเลท",
-                  f"{len(view):,} รายการ")
-    else:
-        st.info("ไม่พบ Supplier พิเศษตามตัวกรองหรือวันที่ที่เลือก")
-else:
-    st.warning("ไม่พบคอลัมน์ Vendor ID ใน RP01")
-st.markdown("</div></div>", unsafe_allow_html=True)
+def num(value):
+    return f"{value:,.0f}"
 
-# PMA pallet totals summary (no chart)
-st.markdown('<div class="panel"><div class="panel-head cyan">📦 สรุปยอด Pallets ตาม PMA TYP</div><div class="panel-body">', unsafe_allow_html=True)
+def sum_card(title, badge, heads, widths, rows, color="blue", empty="ไม่มีข้อมูล", total=None):
+    th = "".join(f'<th style="width:{w}">{h}</th>' for h, w in zip(heads, widths))
+    def tr(cells, cls=""):
+        return f'<tr class="{cls}">' + "".join(f"<td>{c}</td>" for c in cells) + "</tr>"
+    body = "".join(tr(r) for r in rows) or f'<tr><td colspan="{len(heads)}">{empty}</td></tr>'
+    if total and rows:
+        body += tr(total, "sum")
+    badge_html = f'<span class="sc-badge">{badge}</span>' if badge else ""
+    return (f'<div class="sc"><div class="sc-head {color}"><span>{title}</span>{badge_html}</div>'
+            f'<div class="sc-body"><table><thead><tr>{th}</tr></thead><tbody>{body}</tbody></table></div></div>')
+
+area_card = sum_card(
+    f"📊 DCSBx / DCSB · {fmt_date(selected_date)}", f"รวม {num(total_pallets)} พาเลท",
+    ["ประเภท", "Item", "Pallets", "PO", "%"], ["32%", "17%", "17%", "17%", "17%"],
+    [[name, num(unique_item_count(f)), num(pallet_sum(f)), num(unique_po_count(f)), f"{share(f):.1f}%"]
+     for name, f in (("DCSBx (ASRS_ITEM)", dcsbx_df), ("DCSB (Normal)", dcsb_df))])
+
+# PMA TYP
 pma_col = find_col(df, ["PMA"], contains=["pma"])
-if pma_col is None:
-    st.info("ไม่พบคอลัมน์ PMA ในไฟล์ RP01 จึงยังสรุปยอดตาม PMA TYP ไม่ได้")
-else:
+pma_rows, pma_total, pma_badge = [], None, ""
+pma_empty = "ไม่พบคอลัมน์ PMA ในไฟล์ RP01" if pma_col is None else "ไม่มีข้อมูล"
+if pma_col is not None:
     pma_view = df[[pma_col, "_PALLETS"]].copy()
     pma_view["PMA"] = pd.to_numeric(pma_view[pma_col], errors="coerce")
     pma_view = pma_view.dropna(subset=["PMA"])
     pma_view["PMA"] = pma_view["PMA"].astype(int)
     pma_view["PMA TYP"] = pma_view["PMA"].map(PMA_TYPE_MAP).fillna("ไม่พบประเภท")
     pma_summary = (pma_view.groupby("PMA TYP", as_index=False)
-                   .agg(**{"จำนวน PMA": ("PMA", "nunique"), "ยอด Pallets": ("_PALLETS", "sum")})
-                   .sort_values("ยอด Pallets", ascending=False))
-    total_pma_pallets = float(pma_summary["ยอด Pallets"].sum()) if not pma_summary.empty else 0.0
-    total_pma_count = int(pma_view["PMA"].nunique())
-    total_types = int(pma_summary["PMA TYP"].nunique()) if not pma_summary.empty else 0
-    k1, k2, k3 = st.columns(3)
-    k1.metric("ยอด Pallets รวม", f"{total_pma_pallets:,.0f} พาเลท")
-    k2.metric("จำนวน PMA", f"{total_pma_count:,} หมายเลข")
-    k3.metric("จำนวน PMA TYP", f"{total_types:,} ประเภท")
-    big_table(pma_summary)
-st.markdown("</div></div>", unsafe_allow_html=True)
+                   .agg(count=("PMA", "nunique"), pallets=("_PALLETS", "sum"))
+                   .sort_values("pallets", ascending=False))
+    pma_sum = float(pma_view["_PALLETS"].sum())
+    pma_count = int(pma_view["PMA"].nunique())
+    pma_rows = [[html.escape(str(name)), num(count), num(qty), f"{qty / pma_sum * 100 if pma_sum else 0:.1f}%"]
+                for name, count, qty in pma_summary[["PMA TYP", "count", "pallets"]].itertuples(index=False)]
+    pma_total = ["รวม", num(pma_count), num(pma_sum), "100%" if pma_sum else "0%"]
+    pma_badge = f"{num(pma_count)} PMA · {num(len(pma_summary))} ประเภท"
+pma_card = sum_card("📦 Pallets ตาม PMA TYP", pma_badge, ["PMA TYP", "PMA", "Pallets", "%"],
+                    ["40%", "16%", "24%", "20%"], pma_rows, "cyan", pma_empty, pma_total)
+
+# STAMP / CARD / COINS
+def supplier_type(v):
+    if v in stamp_vendors: return "STAMP"
+    if v in card_vendors: return "CARD"
+    if v in coins_vendors: return "COINS"
+    return ""
+
+sp_rows, sp_badge = [], ""
+sp_empty = "ไม่พบคอลัมน์ Vendor ID ใน RP01"
+if vendor_id_col:
+    sp_empty = "ไม่พบ Supplier พิเศษตามตัวกรองหรือวันที่ที่เลือก"
+    special = df.copy()
+    special["_VENDOR_ID"] = clean_po(special[vendor_id_col])
+    special["Status"] = special["_VENDOR_ID"].map(supplier_type)
+    special = special[special["Status"] != ""]
+    if status_filter != "ทั้งหมด":
+        special = special[special["Status"] == status_filter]
+    special = special.drop_duplicates(subset=["_PO"])
+    name_col = vendor_name_col or vendor_id_col
+    for _, r in special.iterrows():
+        sp_rows.append([
+            f'<b>{html.escape(str(r["_VENDOR_ID"]))}</b><small>{html.escape(str(r[name_col]))}</small>',
+            html.escape(str(r["_PO"])), num(r["_PALLETS"]), num(r["_UOM"]), r["Status"]])
+    if sp_rows:
+        sp_badge = f'{num(len(sp_rows))} รายการ · {num(special["_PALLETS"].sum())} พาเลท'
+sp_card = sum_card("🏷️ STAMP · CARD · COINS", sp_badge, ["Vendor", "P/O", "Pallets", "UOM", "Status"],
+                   ["42%", "21%", "12%", "11%", "14%"], sp_rows, "blue", sp_empty)
+
+st.markdown(
+    "<style>"
+    ".sc{background:#fff;border:1px solid #c6d0f1;border-radius:12px;overflow:hidden;box-shadow:0 4px 12px rgba(52,70,150,.12)}"
+    ".sc-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px;padding:7px 12px;"
+    "color:#fff;font-weight:800;font-size:16px;background:linear-gradient(90deg,#2d36c4,#5b6cff)}"
+    ".sc-head.cyan{background:linear-gradient(90deg,#078acb,#08b5e9)}"
+    ".sc-badge{background:#fff;color:#1f2b5c;border-radius:20px;padding:1px 12px;font-size:14px}"
+    ".sc-body{max-height:388px;overflow:auto}"
+    ".sc table{width:100%;margin:0;border-collapse:collapse;table-layout:fixed;font-size:14px;color:#10234b}"
+    ".sc th,.sc td{border:0;border-top:1px solid #e8ecf7;padding:4px 6px;text-align:center;overflow:hidden;text-overflow:ellipsis}"
+    ".sc th{position:sticky;top:0;background:#f0f3fa;font-weight:800}"
+    ".sc th:first-child,.sc td:first-child{text-align:left;padding-left:12px}"
+    ".sc small{display:block;font-size:12px;color:#475569;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}"
+    ".sc tr.sum td{font-weight:800;background:#eef2ff}"
+    ".sc-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:12px;margin:12px 0;align-items:start}"
+    "</style>"
+    f'{area_card}<div class="sc-two">{pma_card}{sp_card}</div>',
+    unsafe_allow_html=True)
 
 # Ti / Hi validation
 with st.sidebar.expander("✅  Ti & Hi", expanded=False):
