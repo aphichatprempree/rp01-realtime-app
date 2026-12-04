@@ -1155,20 +1155,35 @@ with st.sidebar:
 
     with menu[3]:
         with st.form("postpone_form", clear_on_submit=False):
-            m_from = st.date_input("📤 เลื่อนจากวันที่ (หักยอด)", value=selected_date, format="DD/MM/YYYY")
-            m_to = st.date_input("📥 ไปวันที่ (บวกยอด)", value=selected_date + dt.timedelta(days=1),
-                                 format="DD/MM/YYYY")
-            m_qty = st.number_input("จำนวนพาเลท", min_value=0.0, step=1.0, value=0.0)
-            m_note = st.text_input("หมายเหตุ", placeholder="เช่น Supplier ขอเลื่อนส่ง")
+            postpone_date = st.date_input("วันที่บันทึก", value=selected_date, format="DD/MM/YYYY")
+            with st.container(border=True, key="pp_in"):
+                p_in = st.number_input("📥 เลื่อนเข้า (+)", min_value=0.0, step=1.0, value=0.0)
+                p_from = st.date_input("เลื่อนเข้ามาจากวันที่", value=None, format="DD/MM/YYYY",
+                                       help="วันต้นทางจะถูกหักยอดให้อัตโนมัติ")
+            with st.container(border=True, key="pp_out"):
+                p_out = st.number_input("📤 เลื่อนออก (-)", min_value=0.0, step=1.0, value=0.0)
+                p_to = st.date_input("เลื่อนออกไปวันที่", value=None, format="DD/MM/YYYY",
+                                     help="วันปลายทางจะถูกบวกยอดให้อัตโนมัติ")
+            p_note = st.text_input("หมายเหตุ", placeholder="เช่น เลื่อนเข้า/เลื่อนออก")
             save_btn = st.form_submit_button("💾 บันทึกเก็บไว้", use_container_width=True)
-        st.caption("บันทึกครั้งเดียว ระบบหักและบวกให้ทั้งสองวัน · บันทึกคู่วันเดิมซ้ำ = แก้ไขยอด")
+        st.caption("กรอกฝั่งเดียวพอ อีกวันระบบบวก/หักให้เอง · บันทึกคู่วันเดิมซ้ำ = แก้ไขยอด")
         if save_btn:
-            if m_qty <= 0:
-                st.warning("กรุณาระบุจำนวนพาเลท")
-            elif m_from is None or m_to is None or m_from == m_to:
-                st.warning("กรุณาระบุวันต้นทางและปลายทางที่ไม่ซ้ำกัน")
+            if postpone_date is None:
+                st.warning("กรุณาระบุวันที่บันทึก")
+            elif p_in == 0 and p_out == 0:
+                st.warning("กรุณาระบุยอดเลื่อนเข้า หรือเลื่อนออก")
+            elif (p_in > 0 and p_from == postpone_date) or (p_out > 0 and p_to == postpone_date):
+                st.warning("วันต้นทาง/ปลายทางต้องไม่ใช่วันเดียวกับวันที่บันทึก")
             else:
-                save_move(str(m_from), str(m_to), m_qty, m_note)
+                day = str(postpone_date)
+                if p_in > 0:
+                    if p_from is None:
+                        st.warning("ยังไม่ได้ระบุ 'เลื่อนเข้ามาจากวันที่' จึงไม่มีวันที่ถูกหักยอด")
+                    save_move(str(p_from) if p_from else "", day, p_in, p_note)
+                if p_out > 0:
+                    if p_to is None:
+                        st.warning("ยังไม่ได้ระบุ 'เลื่อนออกไปวันที่' จึงไม่มีวันที่ถูกบวกยอด")
+                    save_move(day, str(p_to) if p_to else "", p_out, p_note)
                 st.success("บันทึกข้อมูลแล้ว")
 
         all_moves = list_moves()
