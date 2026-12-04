@@ -1398,13 +1398,13 @@ st.markdown(
     ".sc-head.cyan{background:linear-gradient(90deg,#078acb,#08b5e9)}"
     ".sc-badge{background:#fff;color:#1f2b5c;border-radius:20px;padding:1px 12px;font-size:14px}"
     ".sc-body{max-height:388px;overflow:auto}"
-    ".sc table{width:100%;margin:0;border-collapse:collapse;table-layout:fixed;font-size:14px;color:#10234b}"
+    ".sc table{width:100%;margin:0;border-collapse:collapse;table-layout:fixed;font-size:17px;color:#10234b}"
     ".sc th,.sc td{border:0;border-top:1px solid #e8ecf7;padding:4px 6px;text-align:center;overflow:hidden;text-overflow:ellipsis}"
     ".sc th{position:sticky;top:0;background:#f0f3fa;font-weight:800}"
     ".sc th:first-child,.sc td:first-child{text-align:left;padding-left:12px}"
-    ".sc small{display:block;font-size:12px;color:#475569;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}"
+    ".sc small{display:block;font-size:14px;color:#475569;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}"
     ".sc tr.sum td{font-weight:800;background:#eef2ff}"
-    ".sc-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:12px;margin:12px 0;align-items:start}"
+    ".sc-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(480px,100%),1fr));gap:12px;margin:12px 0;align-items:start}"
     "</style>"
     f'{area_card}<div class="sc-two">{pma_card}{sp_card}</div>',
     unsafe_allow_html=True)
