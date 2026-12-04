@@ -1250,26 +1250,38 @@ for i,(icon,label,value,note) in enumerate(kpis):
         unsafe_allow_html=True
     )
 
-# แจ้งเตือนงานเลื่อน: กล่องเดียว เท่าที่จำเป็น
-def pp_line(sign, label, m, date_key):
-    note = f" ({html.escape(m['note'])})" if m["note"] else ""
-    return f"<div>{sign} {label} {move_date(m[date_key])} <b>{m['pallets']:,.0f}</b> พาเลท{note}</div>"
+# แจ้งเตือนงานเลื่อน: การ์ดเดียว ตัวใหญ่ อ่านเร็ว
+def pp_row(icon, label, m, date_key, color):
+    note = f'<span style="font-size:18px;color:#64748b">({html.escape(m["note"])})</span>' if m["note"] else ""
+    return ('<div style="display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding:12px 22px;'
+            'border-top:1px solid #eef0f6;font-size:23px;font-weight:600;color:#1f2b5c">'
+            f'<span>{icon} {label} {move_date(m[date_key])}</span>'
+            f'<span style="font-size:30px;font-weight:800;color:{color}">{m["pallets"]:,.0f}</span>'
+            f'<span>พาเลท</span>{note}</div>')
 
-pp_lines = [pp_line("📤", "เลื่อนไป", m, "to") for m in moves_out]
-pp_lines += [pp_line("📥", "เลื่อนมาจาก", m, "from") for m in moves_in]
-if pp_lines:
-    if not has_data:
-        total_line = "⏳ รอ Import RP01"
-    else:
-        total_line = f"{raw_pallets:,.0f}"
+def pp_num(label, value, color, bg="#f5f7fc"):
+    return (f'<div style="flex:1;min-width:150px;background:{bg};border-radius:12px;padding:10px 12px;text-align:center">'
+            f'<div style="font-size:18px;font-weight:600;color:#475569">{label}</div>'
+            f'<div style="font-size:44px;font-weight:800;line-height:1.25;color:{color}">{value}</div></div>')
+
+pp_body = [pp_row("📤", "เลื่อนไป", m, "to", "#c92a2a") for m in moves_out]
+pp_body += [pp_row("📥", "เลื่อนมาจาก", m, "from", "#15803d") for m in moves_in]
+if pp_body:
+    if has_data:
+        nums = [pp_num("ยอด RP01", f"{raw_pallets:,.0f}", "#1f2b5c")]
         if postpone_out:
-            total_line += f" − {postpone_out:,.0f}"
+            nums.append(pp_num("เลื่อนออก", f"−{postpone_out:,.0f}", "#c92a2a", "#fff1f1"))
         if postpone_in:
-            total_line += f" + {postpone_in:,.0f}"
-        total_line += f" = <b>เหลือ {net_pallets:,.0f} พาเลท</b>"
+            nums.append(pp_num("เลื่อนเข้า", f"+{postpone_in:,.0f}", "#15803d", "#effaf3"))
+        nums.append(pp_num("คงเหลือ (พาเลท)", f"{net_pallets:,.0f}", "#1d4ed8", "#e8efff"))
+        pp_body.append('<div style="display:flex;flex-wrap:wrap;gap:12px;padding:14px 18px;border-top:1px solid #eef0f6">'
+                       + "".join(nums) + "</div>")
         if postpone_out > raw_pallets + postpone_in:
-            total_line += " ⚠️ ยอดเลื่อนออกเกินยอดที่มี"
-    pp_lines.append(f"<div>{total_line}</div>")
+            pp_body.append('<div style="padding:0 22px 14px;font-size:21px;font-weight:700;color:#c92a2a">'
+                           '⚠️ ยอดเลื่อนออกเกินยอดที่มี</div>')
+    else:
+        pp_body.append('<div style="padding:12px 22px;border-top:1px solid #eef0f6;background:#fff8e1;'
+                       'font-size:22px;font-weight:700;color:#8a5300">⏳ รอ Import RP01</div>')
 
 # วันอื่น (ตั้งแต่วันนี้) ที่รับงานเลื่อนแต่ยังไม่ Import และไม่ได้แสดงในรายการด้านบนแล้ว
 today_th = str(dt.datetime.now(dt.timezone(dt.timedelta(hours=7))).date())
@@ -1279,14 +1291,16 @@ waiting = {}
 for m in list_moves():
     if m["to"] >= today_th and m["to"] not in shown and m["to"] not in imported:
         waiting[m["to"]] = waiting.get(m["to"], 0.0) + m["pallets"]
-pp_lines += [f"<div>🔔 {fmt_date(day)} มีงานเลื่อนเข้า <b>{qty:,.0f}</b> พาเลท (รอ Import)</div>"
-             for day, qty in sorted(waiting.items())]
+pp_body += [f'<div style="padding:12px 22px;border-top:1px solid #eef0f6;background:#fff8e1;font-size:21px;'
+            f'font-weight:600;color:#8a5300">🔔 {fmt_date(day)} มีงานเลื่อนเข้า <b>{qty:,.0f}</b> พาเลท (รอ Import)</div>'
+            for day, qty in sorted(waiting.items())]
 
-if pp_lines:
+if pp_body:
     st.markdown(
-        '<div role="alert" style="background:#fff5f5;border-left:6px solid #c92a2a;border-radius:8px;'
-        'padding:10px 16px;margin:8px 0;color:#7a1414;font-size:17px;line-height:1.8">'
-        + "".join(pp_lines) + "</div>", unsafe_allow_html=True)
+        '<div role="alert" style="background:#fff;border:2px solid #c92a2a;border-radius:16px;overflow:hidden;'
+        'margin:12px 0;box-shadow:0 6px 18px rgba(31,43,92,.10)">'
+        '<div style="background:#c92a2a;color:#fff;padding:10px 22px;font-size:24px;font-weight:800">'
+        '⚠️ งานเลื่อนส่ง</div>' + "".join(pp_body) + "</div>", unsafe_allow_html=True)
 
 # DCSBx and DCSB tables
 st.markdown('<div class="panel"><div class="panel-head">📊 DCSBx / DCSB — สรุปแยกประเภทพื้นที่จัดเก็บ</div><div class="panel-body">', unsafe_allow_html=True)
