@@ -1280,7 +1280,10 @@ if pp_body:
             nums.append(pp_num("เลื่อนออก", f"−{postpone_out:,.0f}", "#c92a2a", "#fff1f1"))
         if postpone_in:
             nums.append(pp_num("เลื่อนเข้า", f"+{postpone_in:,.0f}", "#15803d", "#effaf3"))
-        nums.append(pp_num("คงเหลือ (พาเลท)", f"{net_pallets:,.0f}", "#1d4ed8", "#e8efff"))
+        nums.append('<div style="flex:1;min-width:110px;background:#ffe066;border:3px solid #e8a800;border-radius:10px;'
+                    'padding:1px 8px;text-align:center;box-shadow:0 0 12px rgba(232,168,0,.55)">'
+                    '<div style="font-size:15px;font-weight:800;color:#4a2c00">⭐ คงเหลือ (พาเลท)</div>'
+                    f'<div style="font-size:30px;font-weight:900;line-height:1.2;color:#0b1f66">{net_pallets:,.0f}</div></div>')
         pp_body.append('<div style="display:flex;flex-wrap:wrap;gap:8px;padding:8px 10px;border-top:1px solid #eef0f6">'
                        + "".join(nums) + "</div>")
         if postpone_out > raw_pallets + postpone_in:
