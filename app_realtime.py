@@ -1254,16 +1254,16 @@ for i,(icon,label,value,note) in enumerate(kpis):
 def pp_date(value, main):
     style = ("background:#ffe066;border:1px solid #e8a800;color:#4a2c00;font-weight:800" if main
              else "background:#f1f3f9;border:1px solid #cbd2e6;color:#334155;font-weight:700")
-    return f'<span style="{style};font-size:15px;border-radius:6px;padding:0 8px;white-space:nowrap">{move_date(value)}</span>'
+    return f'<span style="{style};font-size:20px;border-radius:6px;padding:0 8px;white-space:nowrap">{move_date(value)}</span>'
 
 def pp_row(icon, label, m, date_key, color):
     # วันปลายทาง/ต้นทางอีกฝั่ง (date_key) ไฮไลต์สีเหลืองให้เห็นชัด
-    note = f'<span style="font-size:12px;color:#64748b">({html.escape(m["note"])})</span>' if m["note"] else ""
+    note = f'<span style="font-size:15px;color:#64748b">({html.escape(m["note"])})</span>' if m["note"] else ""
     return ('<div style="display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;padding:6px 12px;'
-            'border-top:1px solid #eef0f6;font-size:14px;font-weight:600;color:#1f2b5c">'
+            'border-top:1px solid #eef0f6;font-size:19px;font-weight:700;color:#1f2b5c">'
             f'<span>{icon} {label}</span>{pp_date(m["from"], date_key == "from")}<span>➜</span>'
             f'{pp_date(m["to"], date_key == "to")}'
-            f'<span style="font-size:18px;font-weight:800;color:{color}">{m["pallets"]:,.0f}</span>'
+            f'<span style="font-size:25px;font-weight:800;color:{color}">{m["pallets"]:,.0f}</span>'
             f'<span>พาเลท</span>{note}</div>')
 
 def pp_num(label, value, color, bg="#f5f7fc"):
