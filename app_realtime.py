@@ -284,15 +284,6 @@ def read_rp01(file_bytes):
         data = data[data[item].notna()].copy()
     return data
 
-def read_uploaded_table(upload):
-    raw = upload.getvalue()
-    if upload.name.lower().endswith(".csv"):
-        try:
-            return pd.read_csv(io.BytesIO(raw), encoding="utf-8-sig")
-        except UnicodeDecodeError:
-            return pd.read_csv(io.BytesIO(raw), encoding="cp874")
-    return pd.read_excel(io.BytesIO(raw))
-
 @st.cache_resource(show_spinner=False)
 def get_engine():
     """Persistent external Postgres (Supabase / Neon ...) when secrets [database] url is set;
@@ -367,28 +358,68 @@ def get_window_time(vendor_id):
         return {"vendor_name": row[0], "window_time": row[1]}
     return {"vendor_name": "New Supplier (กรุณาตั้งค่า Manual ด้านล่าง)", "window_time": "N/A"}
 
-def save_postpone(date_key, incoming, outgoing, note, in_from="", out_to=""):
+def init_move_db():
+    """ตารางงานเลื่อน: 1 รายการ = ย้ายยอดจากวันหนึ่งไปอีกวัน (ย้ายข้อมูลเก่ามาให้ครั้งเดียว)"""
     with ENGINE.begin() as con:
         con.execute(text("""
-        INSERT INTO postpone(report_date,in_pallets,out_pallets,note,updated_at,in_from_date,out_to_date)
-        VALUES(:d,:i,:o,:n,:u,:f,:t)
-        ON CONFLICT(report_date) DO UPDATE SET
-          in_pallets=excluded.in_pallets,
-          out_pallets=excluded.out_pallets,
-          note=excluded.note,
-          updated_at=excluded.updated_at,
-          in_from_date=excluded.in_from_date,
-          out_to_date=excluded.out_to_date
-        """), {"d": date_key, "i": float(incoming), "o": float(outgoing), "n": note, "u": now_iso(),
-               "f": in_from or "", "t": out_to or ""})
+        CREATE TABLE IF NOT EXISTS postpone_move (
+            from_date TEXT NOT NULL,
+            to_date TEXT NOT NULL,
+            pallets DOUBLE PRECISION NOT NULL,
+            note TEXT DEFAULT '',
+            updated_at TEXT NOT NULL,
+            PRIMARY KEY (from_date, to_date)
+        )
+        """))
+        con.execute(text("CREATE TABLE IF NOT EXISTS app_meta (meta_key TEXT PRIMARY KEY)"))
+        done = con.execute(text("SELECT COUNT(*) FROM app_meta WHERE meta_key='postpone_move_v1'")).scalar()
+        if done:
+            return
+        old = con.execute(text(
+            "SELECT report_date,in_pallets,out_pallets,note,in_from_date,out_to_date FROM postpone")).fetchall()
+        moves = {}
+        for day, qty_in, qty_out, note, in_from, out_to in old:
+            for src, dst, qty in ((day, out_to or "", qty_out), (in_from or "", day, qty_in)):
+                if qty and qty > 0 and src != dst:
+                    # ถ้าเคยบันทึกไว้ทั้งสองฝั่ง ให้นับเป็นรายการเดียว
+                    if (src, dst) not in moves or qty > moves[(src, dst)][0]:
+                        moves[(src, dst)] = (float(qty), note or "")
+        for (src, dst), (qty, note) in moves.items():
+            con.execute(text("""
+                INSERT INTO postpone_move(from_date,to_date,pallets,note,updated_at)
+                VALUES(:f,:t,:p,:n,:u) ON CONFLICT(from_date,to_date) DO NOTHING
+            """), {"f": src, "t": dst, "p": qty, "n": note, "u": now_iso()})
+        con.execute(text("INSERT INTO app_meta(meta_key) VALUES('postpone_move_v1')"))
 
-def get_postpone(date_key):
+def save_move(from_date, to_date, pallets, note):
+    """บันทึกซ้ำคู่วันเดิม = แก้ไขยอด (ไม่บวกซ้ำ)"""
+    with ENGINE.begin() as con:
+        con.execute(text("""
+        INSERT INTO postpone_move(from_date,to_date,pallets,note,updated_at)
+        VALUES(:f,:t,:p,:n,:u)
+        ON CONFLICT(from_date,to_date) DO UPDATE SET
+          pallets=excluded.pallets, note=excluded.note, updated_at=excluded.updated_at
+        """), {"f": from_date, "t": to_date, "p": float(pallets), "n": note, "u": now_iso()})
+
+def delete_move(from_date, to_date):
+    with ENGINE.begin() as con:
+        con.execute(text("DELETE FROM postpone_move WHERE from_date=:f AND to_date=:t"),
+                    {"f": from_date, "t": to_date})
+
+def list_moves():
     with ENGINE.connect() as con:
-        row = con.execute(
-            text("SELECT in_pallets,out_pallets,note,in_from_date,out_to_date FROM postpone WHERE report_date=:d"),
-            {"d": date_key},
-        ).fetchone()
-    return (float(row[0]), float(row[1]), row[2] or "", row[3] or "", row[4] or "") if row else (0.0, 0.0, "", "", "")
+        rows = con.execute(text(
+            "SELECT from_date,to_date,pallets,note FROM postpone_move ORDER BY to_date,from_date")).fetchall()
+    return [{"from": r[0], "to": r[1], "pallets": float(r[2]), "note": r[3] or ""} for r in rows]
+
+def net_after_moves(raw, qty_in, qty_out, has_data):
+    """ยังไม่ import: แสดงเฉพาะยอดเลื่อนเข้า (ยอดเลื่อนออกจะหักเมื่อมีข้อมูล RP01)"""
+    if not has_data:
+        return float(qty_in)
+    return max(0.0, raw - qty_out + qty_in)
+
+def move_date(value):
+    return fmt_date(value) if value else "(ไม่ระบุ)"
 
 def fmt_date(date_value):
     try:
@@ -982,6 +1013,7 @@ def render_account_panel(me):
 try:
     init_db()
     migrate_db()
+    init_move_db()
     init_auth_db()
     init_remember_db()
 except Exception as e:
@@ -1087,34 +1119,36 @@ with st.sidebar:
 
     with st.expander("⏳ งานเลื่อนส่ง", expanded=False):
         with st.form("postpone_form", clear_on_submit=False):
-            postpone_date = st.date_input("วันที่บันทึก", value=selected_date)
-            with st.container(border=True, key="pp_in"):
-                p_in = st.number_input("📥 เลื่อนเข้า (+)", min_value=0.0, step=1.0, value=0.0)
-                p_from = st.date_input("เลื่อนเข้ามาจากวันที่", value=None, format="DD/MM/YYYY",
-                                       help="ระบุเมื่อมียอดเลื่อนเข้า — จะแสดงต้นทางในรายงาน")
-            with st.container(border=True, key="pp_out"):
-                p_out = st.number_input("📤 เลื่อนออก (-)", min_value=0.0, step=1.0, value=0.0)
-                p_to = st.date_input("เลื่อนออกไปวันที่", value=None, format="DD/MM/YYYY",
-                                     help="ระบุเมื่อมียอดเลื่อนออก — จะแสดงปลายทางในรายงาน")
-            p_note = st.text_input("หมายเหตุ", placeholder="เช่น เลื่อนเข้า/เลื่อนออก")
+            m_from = st.date_input("📤 เลื่อนจากวันที่ (หักยอด)", value=selected_date, format="DD/MM/YYYY")
+            m_to = st.date_input("📥 ไปวันที่ (บวกยอด)", value=selected_date + dt.timedelta(days=1),
+                                 format="DD/MM/YYYY")
+            m_qty = st.number_input("จำนวนพาเลท", min_value=0.0, step=1.0, value=0.0)
+            m_note = st.text_input("หมายเหตุ", placeholder="เช่น Supplier ขอเลื่อนส่ง")
             save_btn = st.form_submit_button("💾 บันทึกเก็บไว้", use_container_width=True)
+        st.caption("บันทึกครั้งเดียว ระบบหักและบวกให้ทั้งสองวัน · บันทึกคู่วันเดิมซ้ำ = แก้ไขยอด")
         if save_btn:
-            if p_in == 0 and p_out == 0:
-                st.warning("กรุณาระบุยอดเลื่อนเข้า หรือเลื่อนออก")
+            if m_qty <= 0:
+                st.warning("กรุณาระบุจำนวนพาเลท")
+            elif m_from is None or m_to is None or m_from == m_to:
+                st.warning("กรุณาระบุวันต้นทางและปลายทางที่ไม่ซ้ำกัน")
             else:
-                if p_in > 0 and p_from is None:
-                    st.warning("ยังไม่ได้ระบุ 'เลื่อนเข้ามาจากวันที่' — บันทึกแล้วแต่รายงานจะไม่แสดงต้นทาง")
-                if p_out > 0 and p_to is None:
-                    st.warning("ยังไม่ได้ระบุ 'เลื่อนออกไปวันที่' — บันทึกแล้วแต่รายงานจะไม่แสดงปลายทาง")
-                save_postpone(str(postpone_date), p_in, p_out, p_note,
-                              str(p_from) if (p_in > 0 and p_from) else "",
-                              str(p_to) if (p_out > 0 and p_to) else "")
+                save_move(str(m_from), str(m_to), m_qty, m_note)
                 st.success("บันทึกข้อมูลแล้ว")
-        postpone_in, postpone_out, postpone_note, postpone_from, postpone_to = get_postpone(str(selected_date))
-        st.caption(f"ค่าที่บันทึกไว้ของวันที่ {fmt_date(selected_date)}: เข้า +{postpone_in:,.0f}"
-                   + (f" (จาก {fmt_date(postpone_from)})" if postpone_from else "")
-                   + f" / ออก -{postpone_out:,.0f}"
-                   + (f" (ไป {fmt_date(postpone_to)})" if postpone_to else ""))
+
+        all_moves = list_moves()
+        if all_moves:
+            labels = [f"{move_date(m['from'])} → {move_date(m['to'])} · {m['pallets']:,.0f}" for m in all_moves]
+            pick = st.selectbox("รายการที่บันทึกไว้", range(len(all_moves)), format_func=lambda i: labels[i])
+            if st.button("🗑️ ลบรายการนี้", key="move_delete", use_container_width=True):
+                delete_move(all_moves[pick]["from"], all_moves[pick]["to"])
+                st.rerun()
+
+day_key = str(selected_date)
+moves_in = [m for m in list_moves() if m["to"] == day_key]
+moves_out = [m for m in list_moves() if m["from"] == day_key]
+postpone_in = sum(m["pallets"] for m in moves_in)
+postpone_out = sum(m["pallets"] for m in moves_out)
+
 # ---------------------- Main Dashboard -------------------
 st.markdown(f"""
 <div class="hero">
@@ -1124,7 +1158,7 @@ st.markdown(f"""
 </div>
 """, unsafe_allow_html=True)
 
-if not has_data:
+if not has_data and not postpone_in:
     st.info("📂 วันที่นี้ยังไม่เคย Import ข้อมูล RP01 — ทุกตัวเลขแสดงเป็น 0 (Import ไฟล์ RP01 ที่แถบด้านซ้ายเพื่อบันทึกข้อมูลวันนี้)")
 
 # Identify core columns safely
@@ -1153,6 +1187,7 @@ total_sup = df[vendor_id_col].nunique() if vendor_id_col else (df[vendor_name_co
 total_item = df[item_col].nunique() if item_col else 0
 total_uom = float(df["_UOM"].sum())
 raw_pallets = float(df["_PALLETS"].sum())
+net_pallets = net_after_moves(raw_pallets, postpone_in, postpone_out, has_data)
 total_pallets = raw_pallets  # ยอดเต็ม ยังไม่หักงานเลื่อน (สรุปยอดคงเหลือในแถบแจ้งเตือน)
 
 # Assign actual RP01 records to shifts using the time/slot column.
@@ -1201,7 +1236,7 @@ kpis = [
     ("👥","Total Sup.",f"{total_sup:,}",""),
     ("📦","Item",f"{total_item:,}",""),
     ("🛢️","UOM Qty",f"{total_uom:,.0f}",""),
-    ("🪵","Net Pallets",f"{total_pallets:,.0f}","ยอดเต็ม (ยังไม่หักงานเลื่อน)"),
+    ("🪵","Net Pallets",f"{net_pallets:,.0f}","หัก/บวกงานเลื่อนแล้ว"),
     ("📋","PO รวมทั้งหมด",f"{total_po:,}",f"กะดึก {night_po:,} + กะเช้า {morning_po:,} PO"),
     ("🌙","กะดึก (17:00-05:00)",f"{night_pallets:,.0f}",f"{night_po:,} PO ({night_pct:.1f}%)"),
     ("☀️","กะเช้า (05:00-17:00)",f"{morning_pallets:,.0f}",f"{morning_po:,} PO ({morning_pct:.1f}%)"),
@@ -1216,56 +1251,42 @@ for i,(icon,label,value,note) in enumerate(kpis):
     )
 
 if postpone_in or postpone_out:
-    # แถบแจ้งเตือนเลื่อนส่ง: หัวแถบแดงกะพริบ (แบบ A) + การ์ดยอดเข้า/ออก (แบบ B)
-    def pp_card(kind, title, value, date_label, date_value):
-        if value:
-            amount = f"{'+' if kind == 'in' else '-'}{value:,.0f}"
-            detail = f"{date_label} {fmt_date(date_value) if date_value else '(ไม่ระบุ)'}"
-            css = f"pp-card pp-{kind}"
-        else:
-            amount = "+0" if kind == "in" else "-0"
-            detail = f"ไม่มียอด{title}"
-            css = "pp-card pp-zero"
-        return (f'<div class="{css}"><div class="pp-label">{title}</div>'
-                f'<div class="pp-num">{amount} พาเลท</div>'
-                f'<div class="pp-date">{html.escape(detail)}</div></div>')
-
-    cards = (pp_card("in", "เลื่อนเข้า", postpone_in, "จากวันที่", postpone_from)
-             + pp_card("out", "เลื่อนออก", postpone_out, "ไปวันที่", postpone_to))
-    net_pallets = max(0.0, raw_pallets + float(postpone_in) - float(postpone_out))
-    steps = f"ยอดเต็ม {raw_pallets:,.0f}"
-    if postpone_out:
-        steps += f" - เลื่อนออก {postpone_out:,.0f}"
-    if postpone_in:
-        steps += f" + เลื่อนเข้า {postpone_in:,.0f}"
-    cards += (f'<div class="pp-card pp-sum"><div class="pp-label">{steps}</div>'
-              f'<div class="pp-num">= เหลือ {net_pallets:,.0f} พาเลท</div></div>')
-    note_html = f'<div class="pp-note">หมายเหตุ: {html.escape(str(postpone_note))}</div>' if postpone_note else ""
     st.markdown(
-        "<style>"
-        "@keyframes pp-blink{50%{border-color:#ffd43b}}"
-        ".pp-alert{display:flex;flex-wrap:wrap;align-items:center;gap:8px;background:#c92a2a;border:3px solid #c92a2a;border-radius:8px;padding:6px 7px 6px 14px;margin:4px 0 8px;"
-        "animation:pp-blink 1.2s infinite}"
-        ".pp-alert .pp-title{color:#fff!important;-webkit-text-fill-color:#fff!important;font-size:20px;font-weight:700}"
-        ".pp-body{flex:1;display:flex;flex-wrap:wrap;align-items:center;gap:6px;background:#fff;border-radius:5px;padding:3px}"
-        ".pp-card{flex:1;min-width:230px;display:flex;flex-wrap:wrap;justify-content:center;align-items:baseline;column-gap:12px;border:1px solid;border-radius:5px;padding:7px 10px}"
-        ".pp-in{background:#ebfbee;border-color:#2b8a3e;--pp:#1b6b2f}"
-        ".pp-out{background:#fff4e6;border-color:#e8590c;--pp:#a63d00}"
-        ".pp-zero{background:#f1f3f5;border-color:#ced4da;--pp:#495057}"
-        ".pp-sum{flex-basis:100%;background:#e7f0ff;border-color:#1c4fb8;--pp:#123a8c}"
-        ".pp-card div{color:var(--pp)!important;-webkit-text-fill-color:var(--pp)!important}"
-        ".pp-label{font-size:17px;font-weight:600}"
-        ".pp-num{font-size:24px;font-weight:800}"
-        ".pp-date{font-size:21px;font-weight:800}"
-        ".pp-note{flex-basis:100%;color:#212529!important;font-size:17px;font-weight:600}"
-        "@media (prefers-reduced-motion:reduce){.pp-alert{animation:none}}"
-        "</style>"
-        '<div class="pp-alert" role="alert"><div class="pp-title">⚠️ แจ้งเตือน: มีการเลื่อนส่งสินค้า</div>'
-        f'<div class="pp-body">{cards}{note_html}</div></div>',
-        unsafe_allow_html=True
-    )
+        "<style>@keyframes pp-blink{50%{border-color:#ffd43b}}"
+        ".pp-alert{background:#c92a2a;border:3px solid #c92a2a;border-radius:8px;padding:8px 14px;margin:8px 0;"
+        "color:#fff!important;font-size:20px;font-weight:800;animation:pp-blink 1.2s infinite}"
+        "@media (prefers-reduced-motion:reduce){.pp-alert{animation:none}}</style>"
+        '<div class="pp-alert" role="alert">⚠️ แจ้งเตือน: มีการเลื่อนส่งสินค้า</div>',
+        unsafe_allow_html=True)
+    if postpone_in and not has_data:
+        st.warning(f"📥 มีงานเลื่อนเข้า {postpone_in:,.0f} พาเลท แต่วันที่ {fmt_date(selected_date)} ยังไม่ได้ Import RP01")
+    if postpone_out and not has_data:
+        st.warning(f"📤 มีงานเลื่อนออก {postpone_out:,.0f} พาเลท จะหักยอดเมื่อ Import RP01 ของวันนี้")
+    k1, k2, k3, k4 = st.columns(4)
+    k1.metric("ยอดตาม RP01", f"{raw_pallets:,.0f}" if has_data else "รอ Import")
+    k2.metric("📤 เลื่อนออก (-)", f"{postpone_out:,.0f}")
+    k3.metric("📥 เลื่อนเข้า (+)", f"{postpone_in:,.0f}")
+    k4.metric("ยอดสุทธิ (พาเลท)", f"{net_pallets:,.0f}")
+    if has_data and postpone_out > raw_pallets + postpone_in:
+        st.error("ยอดเลื่อนออกมากกว่ายอดที่มี กรุณาตรวจสอบรายการ")
+    detail = [{"ประเภท": "📥 เลื่อนเข้า", "จากวันที่": move_date(m["from"]), "ไปวันที่": move_date(m["to"]),
+               "พาเลท": m["pallets"], "หมายเหตุ": m["note"]} for m in moves_in]
+    detail += [{"ประเภท": "📤 เลื่อนออก", "จากวันที่": move_date(m["from"]), "ไปวันที่": move_date(m["to"]),
+                "พาเลท": m["pallets"], "หมายเหตุ": m["note"]} for m in moves_out]
+    big_table(pd.DataFrame(detail))
+    st.caption("ยอดแยกกะ / DCSBx / DCSB / PMA ด้านล่างเป็นยอดตาม RP01 ยังไม่รวมงานเลื่อน")
 else:
     st.caption("ℹ️ แสดงยอดพาเลทตามแผนปกติ ไม่มีการปรับเลื่อนส่งในวันที่เลือก")
+
+# แจ้งเตือนงานเลื่อนเข้าของวันอื่นที่ยังไม่ได้ Import (ตั้งแต่วันนี้เป็นต้นไป)
+today_th = str(dt.datetime.now(dt.timezone(dt.timedelta(hours=7))).date())
+imported = {str(d) for d in list_snapshot_dates()}
+waiting = {}
+for m in list_moves():
+    if m["to"] >= today_th and m["to"] != day_key and m["to"] not in imported:
+        waiting[m["to"]] = waiting.get(m["to"], 0.0) + m["pallets"]
+for day, qty in sorted(waiting.items()):
+    st.warning(f"🔔 วันที่ {fmt_date(day)} มีงานเลื่อนเข้า {qty:,.0f} พาเลท (ยังไม่ได้ Import RP01)")
 
 # DCSBx and DCSB tables
 st.markdown('<div class="panel"><div class="panel-head">📊 DCSBx / DCSB — สรุปแยกประเภทพื้นที่จัดเก็บ</div><div class="panel-body">', unsafe_allow_html=True)
@@ -1365,46 +1386,6 @@ with st.sidebar.expander("✅  Ti & Hi", expanded=False):
             st.dataframe(alert[display_cols], use_container_width=True, hide_index=True)
     else:
         st.info("ไม่พบคอลัมน์ Ti และ/หรือ Hi ใน RP01")
-# RP03 out-of-cycle comparison
-with st.sidebar.expander("🔎 IMPORT RP03(งานรับนอกรอบ)", expanded=False):
-    rp03_upload = st.file_uploader(
-        "อัปโหลด RP03 (Goods Receive Note Summary Report)",
-        type=["xlsx", "xls", "csv"], key="rp03_upload"
-    )
-    if rp03_upload is not None:
-        try:
-            rp03 = read_uploaded_table(rp03_upload)
-            rp03_po_col = find_col(rp03, ["Purchase Order", "PO", "P/O"], contains=["purchaseorder", "pono"])
-            qty_col = find_col(rp03, ["Total Case Qty", "Total Case Qty (iLPNs)", "iLPNs", "Pallets Qty"], contains=["totalcase", "ilpn", "pallet"])
-            if rp03_po_col is None or qty_col is None:
-                st.error("ไม่พบคอลัมน์ PO หรือ Total Case Qty ใน RP03")
-            else:
-                rp03["_PO"] = clean_po(rp03[rp03_po_col])
-                rp03["_QTY"] = to_num(rp03[qty_col])
-                main_pos = set(df["_PO"].loc[df["_PO"] != ""])
-                mismatch = rp03.loc[(rp03["_PO"] != "") & (~rp03["_PO"].isin(main_pos))].copy()
-                if mismatch.empty:
-                    st.success("ไม่พบงานนอกรอบ — ทุก PO ใน RP03 ตรงกับ RP01")
-                else:
-                    st.metric("ยอด Total Case Qty ของงานนอกรอบ", f"{mismatch['_QTY'].sum():,.2f}", f"{len(mismatch):,} รายการ")
-                    st.dataframe(
-                        mismatch.drop(columns=["_PO", "_QTY"], errors="ignore").assign(
-                            **{"PO ที่ตรวจสอบ": mismatch["_PO"], "จำนวนที่รวม": mismatch["_QTY"]}
-                        ), use_container_width=True, hide_index=True
-                    )
-                    output = io.BytesIO()
-                    with pd.ExcelWriter(output, engine="openpyxl") as writer:
-                        mismatch.to_excel(writer, index=False, sheet_name="RP03_Mismatch")
-                    st.download_button(
-                        "📥 ดาวน์โหลดรายงาน RP03 (Excel)", output.getvalue(),
-                        "RP03_Mismatch_Report.xlsx",
-                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                        use_container_width=True
-                    )
-        except Exception as e:
-            st.error(f"ประมวลผล RP03 ไม่สำเร็จ: {e}")
-    else:
-        st.caption("อัปโหลด RP03 เพื่อเปรียบเทียบ PO และตรวจหารายการที่ไม่มีใน RP01")
 with st.sidebar.expander("⚙️ Checking Window Time", expanded=False):
     # Window time comes from the RP01 time/slot column (per vendor), split by shift.
     # Night 00:00-05:00 | Morning = the rest
