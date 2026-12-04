@@ -913,10 +913,41 @@ def finish_user_change(message):
     st.session_state["auth_ver"] = st.session_state.get("auth_ver", 0) + 1
     st.rerun()
 
+SIDEBAR_MENU_CSS = """<style>
+section[data-testid="stSidebar"] [data-testid="stTabs"] div:has(> [role="tablist"]) { overflow:visible !important; height:auto !important; }
+section[data-testid="stSidebar"] [role="tablist"] {
+  display:grid !important; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px !important;
+  height:auto !important; overflow:visible !important; border:0 !important; box-shadow:none !important; }
+section[data-testid="stSidebar"] [role="tab"] {
+  height:auto !important; min-height:66px; width:100%; margin:0 !important; padding:6px 2px !important;
+  justify-content:center; text-align:center; background:#fff !important; border:1px solid #c6d0f1 !important;
+  border-radius:11px !important; box-shadow:0 3px 8px rgba(52,70,150,.14); }
+section[data-testid="stSidebar"] [role="tab"] p {
+  font-size:12px !important; font-weight:700 !important; line-height:1.35; white-space:normal;
+  color:#1f2b5c !important; -webkit-text-fill-color:#1f2b5c !important; }
+section[data-testid="stSidebar"] [role="tab"] p::first-line { font-size:22px; }
+section[data-testid="stSidebar"] [role="tab"][aria-selected="true"] { background:#4338ca !important; border-color:#4338ca !important; }
+section[data-testid="stSidebar"] [role="tab"][aria-selected="true"] p { color:#fff !important; -webkit-text-fill-color:#fff !important; }
+section[data-testid="stSidebar"] [data-baseweb="tab-highlight"],
+section[data-testid="stSidebar"] [data-baseweb="tab-border"],
+section[data-testid="stSidebar"] [role="tablist"] .react-aria-SelectionIndicator { display:none !important; }
+/* จัดกลุ่ม: ข้อมูล (1-4) / ตรวจสอบ (5-6) / ระบบ (7) */
+section[data-testid="stSidebar"] [role="tablist"] [role="tab"] { position:relative; overflow:visible !important; }
+section[data-testid="stSidebar"] [role="tablist"] [role="tab"]:nth-of-type(1), section[data-testid="stSidebar"] [role="tablist"] [role="tab"]:nth-of-type(2),
+section[data-testid="stSidebar"] [role="tablist"] [role="tab"]:nth-of-type(5), section[data-testid="stSidebar"] [role="tablist"] [role="tab"]:nth-of-type(6), section[data-testid="stSidebar"] [role="tablist"] [role="tab"]:nth-of-type(7) { margin-top:22px !important; }
+section[data-testid="stSidebar"] [role="tablist"] [role="tab"]:nth-of-type(7) { grid-column:1 / -1; }
+section[data-testid="stSidebar"] [role="tablist"] [role="tab"]:nth-of-type(1)::before, section[data-testid="stSidebar"] [role="tablist"] [role="tab"]:nth-of-type(5)::before, section[data-testid="stSidebar"] [role="tablist"] [role="tab"]:nth-of-type(7)::before {
+  position:absolute; left:2px; top:-21px; font-size:12px; font-weight:800; color:#5a6a9c; white-space:nowrap; }
+section[data-testid="stSidebar"] [role="tablist"] [role="tab"]:nth-of-type(1)::before { content:"ข้อมูล"; }
+section[data-testid="stSidebar"] [role="tablist"] [role="tab"]:nth-of-type(5)::before { content:"ตรวจสอบ"; }
+section[data-testid="stSidebar"] [role="tablist"] [role="tab"]:nth-of-type(7)::before { content:"ระบบ"; }
+</style>"""
+
 def render_account_panel(me):
-    """Sidebar: current user, logout, and account management."""
-    st.caption(f"👤 {me['username']} · {ROLE_LABELS.get(me['role'], me['role'])}")
-    if st.button("🚪 ออกจากระบบ", key="auth_logout", use_container_width=True):
+    """Sidebar: current user, logout, icon menu, and account management. Returns the menu tabs."""
+    who, out = st.columns([3, 2])
+    who.caption(f"👤 {me['username']} · {ROLE_LABELS.get(me['role'], me['role'])}")
+    if out.button("🚪 ออก", key="auth_logout", use_container_width=True):
         clear_session()
         st.rerun()
     idle_watch()
@@ -924,8 +955,12 @@ def render_account_panel(me):
 
     is_admin = me["role"] == "admin"
     ver = st.session_state.get("auth_ver", 0)
-    title = "🔐 จัดการ User & Password" if is_admin else "🔐 เปลี่ยน User & Password"
-    with st.expander(title, expanded=False):
+    # เมนูปุ่มไอคอน: ทุกแท็บยังรันทุกครั้ง ค่าที่เลือกไว้จึงไม่หาย
+    st.markdown(SIDEBAR_MENU_CSS, unsafe_allow_html=True)
+    menu = st.tabs(["📂  \nImport RP01", "📅  \nDate", "🏷️  \nFilter Time", "⏳  \nงานเลื่อนส่ง",
+                    "✅  \nTi & Hi", "⚙️  \nWindow Time", "🔐  \nUser"])
+    with menu[6]:
+        st.markdown("**จัดการ User & Password**" if is_admin else "**เปลี่ยน User & Password**")
         flash = st.session_state.pop("auth_flash", None)
         if flash:
             st.success(flash)
@@ -1008,6 +1043,7 @@ def render_account_panel(me):
                             st.error(error)
                         else:
                             finish_user_change(f"ลบ User {names[target]} แล้ว")
+    return menu
 
 
 try:
@@ -1048,9 +1084,9 @@ with st.sidebar:
         st.caption("💾 ฐานข้อมูลถาวร เชื่อมต่อแล้ว — ข้อมูลไม่หายเมื่อรีสตาร์ท")
     else:
         st.caption("")
-    render_account_panel(current_user)
+    menu = render_account_panel(current_user)
 
-    with st.expander("📂 IMPORT RP01", expanded=False):
+    with menu[0]:
         rp01_upload = st.file_uploader(
             "ไฟล์ประมาณการหลัก · RP01", type=["xlsx", "xls"], key="rp01_side",
             help="รองรับไฟล์ Excel .xlsx และ .xls"
@@ -1074,7 +1110,7 @@ with st.sidebar:
                 st.caption("✅ ไฟล์นี้นำเข้าและบันทึกแล้ว")
 
     # Expander contents run on every Streamlit rerun; data preparation stays available when collapsed.
-    with st.expander("📅 Date", expanded=False):
+    with menu[1]:
         saved_dates = list_snapshot_dates()
         if "sel_date" not in st.session_state:
             st.session_state["sel_date"] = saved_dates[-1] if saved_dates else dt.date.today()
@@ -1092,7 +1128,7 @@ with st.sidebar:
             st.caption("⚪ วันนี้ยังไม่เคย Import · ทุกตัวเลข = 0")
         st.caption(f"วันที่ที่บันทึกไว้แล้ว: {len(saved_dates):,} วัน")
 
-    with st.expander("🏷️ Fillter time", expanded=False):
+    with menu[2]:
         status_filter = st.selectbox(
             "ประเภท Supplier", ["ทั้งหมด", "STAMP", "CARD", "COINS"],
             help="เลือกดู Supplier ตามประเภท"
@@ -1117,7 +1153,7 @@ with st.sidebar:
             else:
                 st.warning("ไม่พบคอลัมน์เวลา/Slot ใน RP01")
 
-    with st.expander("⏳ งานเลื่อนส่ง", expanded=False):
+    with menu[3]:
         with st.form("postpone_form", clear_on_submit=False):
             m_from = st.date_input("📤 เลื่อนจากวันที่ (หักยอด)", value=selected_date, format="DD/MM/YYYY")
             m_to = st.date_input("📥 ไปวันที่ (บวกยอด)", value=selected_date + dt.timedelta(days=1),
@@ -1398,7 +1434,7 @@ st.markdown(
     unsafe_allow_html=True)
 
 # Ti / Hi validation
-with st.sidebar.expander("✅  Ti & Hi", expanded=False):
+with menu[4]:
     if ti_col and hi_col:
         ti_num, hi_num = to_num(df[ti_col]), to_num(df[hi_col])
         alert = df.loc[(ti_num == 1) & (hi_num == 1)].copy()
@@ -1410,7 +1446,7 @@ with st.sidebar.expander("✅  Ti & Hi", expanded=False):
             st.dataframe(alert[display_cols], use_container_width=True, hide_index=True)
     else:
         st.info("ไม่พบคอลัมน์ Ti และ/หรือ Hi ใน RP01")
-with st.sidebar.expander("⚙️ Checking Window Time", expanded=False):
+with menu[5]:
     # Window time comes from the RP01 time/slot column (per vendor), split by shift.
     # Night 00:00-05:00 | Morning = the rest
     if vendor_id_col and shift_time_col:
