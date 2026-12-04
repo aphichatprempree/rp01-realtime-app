@@ -1293,18 +1293,6 @@ if pp_body:
         pp_body.append('<div style="padding:5px 12px;border-top:1px solid #eef0f6;background:#fff8e1;'
                        'font-size:13px;font-weight:700;color:#8a5300">⏳ รอ Import RP01</div>')
 
-# วันอื่น (ตั้งแต่วันนี้) ที่รับงานเลื่อนแต่ยังไม่ Import และไม่ได้แสดงในรายการด้านบนแล้ว
-today_th = str(dt.datetime.now(dt.timezone(dt.timedelta(hours=7))).date())
-shown = {day_key} | {m["to"] for m in moves_out}
-imported = {str(d) for d in list_snapshot_dates()}
-waiting = {}
-for m in list_moves():
-    if m["to"] >= today_th and m["to"] not in shown and m["to"] not in imported:
-        waiting[m["to"]] = waiting.get(m["to"], 0.0) + m["pallets"]
-pp_body += [f'<div style="padding:5px 12px;border-top:1px solid #eef0f6;background:#fff8e1;font-size:13px;'
-            f'font-weight:600;color:#8a5300">🔔 {fmt_date(day)} มีงานเลื่อนเข้า <b>{qty:,.0f}</b> พาเลท (รอ Import)</div>'
-            for day, qty in sorted(waiting.items())]
-
 if pp_body:
     st.markdown(
         '<div role="alert" style="background:#fff;border:2px solid #c92a2a;border-radius:12px;overflow:hidden;'
