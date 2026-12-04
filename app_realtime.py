@@ -1236,7 +1236,7 @@ kpis = [
     ("👥","Total Sup.",f"{total_sup:,}",""),
     ("📦","Item",f"{total_item:,}",""),
     ("🛢️","UOM Qty",f"{total_uom:,.0f}",""),
-    ("🪵","Net Pallets",f"{net_pallets:,.0f}","หัก/บวกงานเลื่อนแล้ว"),
+    ("🪵","Net Pallets",f"{total_pallets:,.0f}","ยอดเต็ม (ยังไม่หักงานเลื่อน)"),
     ("📋","PO รวมทั้งหมด",f"{total_po:,}",f"กะดึก {night_po:,} + กะเช้า {morning_po:,} PO"),
     ("🌙","กะดึก (17:00-05:00)",f"{night_pallets:,.0f}",f"{night_po:,} PO ({night_pct:.1f}%)"),
     ("☀️","กะเช้า (05:00-17:00)",f"{morning_pallets:,.0f}",f"{morning_po:,} PO ({morning_pct:.1f}%)"),
