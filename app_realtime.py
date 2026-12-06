@@ -913,6 +913,38 @@ def finish_user_change(message):
     st.session_state["auth_ver"] = st.session_state.get("auth_ver", 0) + 1
     st.rerun()
 
+# มิติของธีม: การ์ดนูน ช่องกรอกเว้า (เปลี่ยนเฉพาะแสงเงา ไม่เปลี่ยนสีหลัก)
+DEPTH_CSS = """<style>
+:root {
+  --d-raise: 0 2px 3px rgba(30,45,110,.14), 0 10px 22px rgba(52,70,150,.22), 0 22px 36px rgba(52,70,150,.10),
+             inset 0 2px 0 rgba(255,255,255,.90), inset 0 -3px 6px rgba(52,70,150,.14);
+  --d-press: inset 0 3px 7px rgba(40,55,120,.22), inset 0 -2px 3px rgba(255,255,255,.95);
+  --d-head: inset 0 2px 0 rgba(255,255,255,.35), inset 0 -4px 8px rgba(10,20,80,.25);
+}
+/* นูน: การ์ดและแผง */
+.kpi, .sc, .panel, .pp-card, div[data-testid="stMetric"],
+section[data-testid="stSidebar"] [data-testid="stForm"],
+section[data-testid="stSidebar"] [role="tablist"] [role="tab"] { box-shadow:var(--d-raise) !important; }
+.kpi, section[data-testid="stSidebar"] [role="tablist"] [role="tab"] { transition:transform .15s ease; }
+.kpi:hover, section[data-testid="stSidebar"] [role="tablist"] [role="tab"]:hover { transform:translateY(-3px); }
+.kpi.night { box-shadow:0 12px 24px rgba(60,30,140,.45), inset 0 2px 0 rgba(255,255,255,.30), inset 0 -4px 8px rgba(0,0,0,.35) !important; }
+.sc-head, .panel-head, .hero, .pp-head { box-shadow:var(--d-head), 0 4px 10px rgba(30,45,110,.18); }
+.sc-badge { box-shadow:0 3px 6px rgba(10,20,80,.28), inset 0 -2px 3px rgba(52,70,150,.18); }
+/* เว้า: หัวตาราง แถวรวม ช่องกรอก เมนูที่เลือก */
+.sc th, .sc tr.sum td, .pp-card .pp-well { box-shadow:inset 0 2px 5px rgba(40,55,120,.14); }
+section[data-testid="stSidebar"] [data-baseweb="input"],
+section[data-testid="stSidebar"] [data-baseweb="select"] > div,
+section[data-testid="stSidebar"] [data-testid="stDateInputField"],
+section[data-testid="stSidebar"] [data-testid="stFileUploaderDropzone"] { box-shadow:var(--d-press) !important; }
+section[data-testid="stSidebar"] [role="tablist"] [role="tab"][aria-selected="true"] {
+  box-shadow:inset 0 4px 9px rgba(10,10,80,.45), inset 0 -2px 3px rgba(255,255,255,.25) !important; transform:none; }
+/* ปุ่มนูน กดแล้วยุบ */
+.stButton button, .stFormSubmitButton button, [data-testid="stFormSubmitButton"] button {
+  box-shadow:0 4px 0 rgba(30,35,140,.55), 0 9px 16px rgba(52,70,150,.28), inset 0 2px 0 rgba(255,255,255,.35) !important; }
+.stButton button:active, [data-testid="stFormSubmitButton"] button:active { transform:translateY(3px); box-shadow:var(--d-press) !important; }
+@media (prefers-reduced-motion:reduce) { .kpi, section[data-testid="stSidebar"] [role="tab"] { transition:none; } }
+</style>"""
+
 SIDEBAR_MENU_CSS = """<style>
 section[data-testid="stSidebar"] [data-testid="stTabs"] div:has(> [role="tablist"]) { overflow:visible !important; height:auto !important; }
 section[data-testid="stSidebar"] [role="tablist"] {
@@ -1057,6 +1089,7 @@ except Exception as e:
     st.stop()
 
 current_user = require_login()
+st.markdown(DEPTH_CSS, unsafe_allow_html=True)
 
 # One-time migration: if an RP01 file exists from the old version but nothing is stored yet.
 if not list_snapshot_dates() and os.path.exists(RP01_PATH):
@@ -1318,7 +1351,7 @@ def pp_row(icon, label, m, date_key, color):
             f'<span>พาเลท</span>{note}</div>')
 
 def pp_num(label, value, color, bg="#f5f7fc"):
-    return (f'<div style="flex:1;min-width:110px;background:{bg};border-radius:10px;padding:3px 8px;text-align:center">'
+    return (f'<div class="pp-well" style="flex:1;min-width:110px;background:{bg};border-radius:10px;padding:3px 8px;text-align:center">'
             f'<div style="font-size:12px;font-weight:700;color:#475569">{label}</div>'
             f'<div style="font-size:22px;font-weight:800;line-height:1.3;color:{color}">{value}</div></div>')
 
@@ -1346,9 +1379,9 @@ if pp_body:
 
 if pp_body:
     st.markdown(
-        '<div role="alert" style="background:#fff;border:2px solid #c92a2a;border-radius:12px;overflow:hidden;'
-        'margin:7px 0 14px;box-shadow:0 6px 18px rgba(31,43,92,.10)">'
-        '<div style="background:#c92a2a;color:#fff;padding:5px 12px;font-size:15px;font-weight:800">'
+        '<div class="pp-card" role="alert" style="background:#fff;border:2px solid #c92a2a;border-radius:12px;overflow:hidden;'
+        'margin:7px 0 14px">'
+        '<div class="pp-head" style="background:#c92a2a;color:#fff;padding:5px 12px;font-size:15px;font-weight:800">'
         '⚠️ งานเลื่อนส่ง</div>' + "".join(pp_body) + "</div>", unsafe_allow_html=True)
 
 # ------------- สรุปแบบกระชับ: พื้นที่จัดเก็บ / PMA TYP / Supplier พิเศษ -------------
