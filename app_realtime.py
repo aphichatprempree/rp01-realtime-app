@@ -1265,7 +1265,7 @@ with st.sidebar:
                 delete_move(all_moves[pick]["from"], all_moves[pick]["to"])
                 st.rerun()
 
-with st.expander("🔎 VLOOKUP PO งานเลื่อนส่งกับ RP01", expanded=True):
+with st.sidebar.expander("🔎 VLOOKUP PO งานเลื่อนส่งกับ RP01", expanded=True):
     st.caption("วางเลข PO อย่างเดียว บรรทัดละ 1 PO ระบบจะค้นหา Pallets Qty จาก RP01 ที่ Import แล้ว")
     lookup_text = st.text_area("PO เลื่อนส่ง", placeholder="50111110177\n50111110673", height=100, key="lookup_postpone_po")
     if st.button("🔍 VLOOKUP กับ RP01", key="lookup_postpone_po_btn"):
