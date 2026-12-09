@@ -391,6 +391,43 @@ def init_move_db():
             """), {"f": src, "t": dst, "p": qty, "n": note, "u": now_iso()})
         con.execute(text("INSERT INTO app_meta(meta_key) VALUES('postpone_move_v1')"))
 
+def init_postpone_po_db():
+    """เก็บยอดงานเลื่อนราย PO แยกจากยอดรายวัน เพื่อไม่ให้ยอดเดิมถูกลบเมื่อเปลี่ยนวัน"""
+    with ENGINE.begin() as con:
+        con.execute(text("""
+        CREATE TABLE IF NOT EXISTS postpone_po (
+            from_date TEXT NOT NULL,
+            to_date TEXT NOT NULL,
+            po TEXT NOT NULL,
+            pallets DOUBLE PRECISION NOT NULL DEFAULT 0,
+            note TEXT DEFAULT '',
+            updated_at TEXT NOT NULL,
+            PRIMARY KEY (from_date, to_date, po)
+        )
+        """))
+
+def save_postpone_po(from_date, to_date, po, pallets, note=""):
+    with ENGINE.begin() as con:
+        con.execute(text("""
+        INSERT INTO postpone_po(from_date,to_date,po,pallets,note,updated_at)
+        VALUES(:f,:t,:po,:p,:n,:u)
+        ON CONFLICT(from_date,to_date,po) DO UPDATE SET
+          pallets=excluded.pallets, note=excluded.note, updated_at=excluded.updated_at
+        """), {"f": str(from_date), "t": str(to_date), "po": po,
+                "p": float(pallets), "n": note, "u": now_iso()})
+
+def list_postpone_po(from_date=None, to_date=None):
+    sql = "SELECT from_date,to_date,po,pallets,note FROM postpone_po WHERE 1=1"
+    params = {}
+    if from_date:
+        sql += " AND from_date=:f"; params["f"] = str(from_date)
+    if to_date:
+        sql += " AND to_date=:t"; params["t"] = str(to_date)
+    with ENGINE.connect() as con:
+        rows = con.execute(text(sql + " ORDER BY po"), params).fetchall()
+    return [{"from_date": r[0], "to_date": r[1], "po": r[2],
+             "pallets": float(r[3]), "note": r[4] or ""} for r in rows]
+
 def save_move(from_date, to_date, pallets, note):
     """บันทึกซ้ำคู่วันเดิม = แก้ไขยอด (ไม่บวกซ้ำ)"""
     with ENGINE.begin() as con:
@@ -1082,6 +1119,7 @@ try:
     init_db()
     migrate_db()
     init_move_db()
+    init_postpone_po_db()
     init_auth_db()
     init_remember_db()
 except Exception as e:
@@ -1226,6 +1264,57 @@ with st.sidebar:
             if st.button("🗑️ ลบรายการนี้", key="move_delete", use_container_width=True):
                 delete_move(all_moves[pick]["from"], all_moves[pick]["to"])
                 st.rerun()
+
+with st.expander("🔎 ตรวจสอบงานเลื่อนส่งตาม PO", expanded=False):
+    st.caption("วางรูปแบบ PO,ยอดงานเลื่อนเดิม ต่อบรรทัด เช่น 50111110177,300")
+    po_check_text = st.text_area(
+        "PO เลื่อนส่งและยอดเดิม",
+        placeholder="50111110177,300\n50111110673,120",
+        height=110,
+        key="postpone_po_check_text",
+    )
+    po_source_date = st.date_input("วันที่ต้นทางของงานเลื่อน", value=selected_date,
+                                   format="DD/MM/YYYY", key="postpone_po_source_date")
+    po_target_date = st.date_input("วันที่ปลายทาง", value=selected_date,
+                                   format="DD/MM/YYYY", key="postpone_po_target_date")
+    if st.button("💾 บันทึก PO งานเลื่อน / ตรวจสอบยอดสุทธิ", key="save_and_check_postpone_po"):
+        entries = []
+        invalid = []
+        for line in po_check_text.splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            parts = [x.strip() for x in re.split(r"[,\t;|]", line)]
+            if len(parts) < 2:
+                invalid.append(line)
+                continue
+            po_value = clean_po(pd.Series([parts[0]])).iloc[0]
+            original = pd.to_numeric(parts[1].replace(",", ""), errors="coerce")
+            if po_value and pd.notna(original) and float(original) >= 0:
+                entries.append((po_value, float(original)))
+            else:
+                invalid.append(line)
+        if invalid:
+            st.warning("รูปแบบที่อ่านไม่ได้: " + ", ".join(invalid))
+        if entries:
+            for po_value, original in entries:
+                save_postpone_po(po_source_date, po_target_date, po_value, original)
+            check = df.copy() if has_data else pd.DataFrame(columns=["_PO_CHECK", "_PALLET_CHECK"])
+            if has_data and po_col and pallet_col:
+                check["_PO_CHECK"] = clean_po(check[po_col])
+                check["_PALLET_CHECK"] = to_num(check[pallet_col])
+                current = (check[check["_PO_CHECK"].isin([x[0] for x in entries])]
+                           .groupby("_PO_CHECK", as_index=False)["_PALLET_CHECK"].sum()
+                           .rename(columns={"_PO_CHECK": "PO", "_PALLET_CHECK": "ยอดสุทธิที่ตรวจพบ"}))
+            else:
+                current = pd.DataFrame(columns=["PO", "ยอดสุทธิที่ตรวจพบ"])
+            result = pd.DataFrame(entries, columns=["PO", "ยอดงานเลื่อนเดิม"]).merge(current, on="PO", how="left")
+            result["ยอดสุทธิที่ตรวจพบ"] = result["ยอดสุทธิที่ตรวจพบ"].fillna(0.0)
+            result["ยอดที่ Verify แล้ว"] = (result["ยอดงานเลื่อนเดิม"] - result["ยอดสุทธิที่ตรวจพบ"]).clip(lower=0)
+            result["ยอดคงเหลือ"] = result["ยอดสุทธิที่ตรวจพบ"]
+            result["สถานะ"] = result.apply(lambda r: "✅ ตรวจครบ" if r["ยอดคงเหลือ"] <= 0 else "⏳ เหลือค้าง", axis=1)
+            st.dataframe(result, use_container_width=True, hide_index=True)
+            st.success(f"บันทึก {len(entries):,} PO แล้ว · ยอดคงเหลือรวม {result['ยอดคงเหลือ'].sum():,.0f} pallets · Verify แล้ว {result['ยอดที่ Verify แล้ว'].sum():,.0f} pallets")
 
 day_key = str(selected_date)
 moves_in = [m for m in list_moves() if m["to"] == day_key]
