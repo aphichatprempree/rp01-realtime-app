@@ -405,6 +405,28 @@ def init_postpone_po_db():
             PRIMARY KEY (from_date, to_date, po)
         )
         """))
+        con.execute(text("""
+        CREATE TABLE IF NOT EXISTS postpone_forecast (
+            from_date TEXT NOT NULL,
+            to_date TEXT NOT NULL,
+            original_pallets DOUBLE PRECISION NOT NULL,
+            remaining_pallets DOUBLE PRECISION NOT NULL,
+            updated_at TEXT NOT NULL,
+            PRIMARY KEY (from_date, to_date)
+        )
+        """))
+
+def save_forecast_adjustment(from_date, to_date, original, remaining):
+    with ENGINE.begin() as con:
+        con.execute(text("""
+        INSERT INTO postpone_forecast(from_date,to_date,original_pallets,remaining_pallets,updated_at)
+        VALUES(:f,:t,:o,:r,:u)
+        ON CONFLICT(from_date,to_date) DO UPDATE SET
+          original_pallets=excluded.original_pallets,
+          remaining_pallets=excluded.remaining_pallets,
+          updated_at=excluded.updated_at
+        """), {"f": str(from_date), "t": str(to_date), "o": float(original),
+                "r": float(remaining), "u": now_iso()})
 
 def save_postpone_po(from_date, to_date, po, pallets, note=""):
     with ENGINE.begin() as con:
@@ -1298,6 +1320,24 @@ with st.sidebar.expander("🔎 VLOOKUP PO งานเลื่อนส่ง�
         rp["สถานะ"] = rp["ยอดคงเหลือ"].map(lambda x: "✅ ตรวจครบ" if x <= 0 else "⏳ เหลือค้าง")
         st.dataframe(rp, use_container_width=True, hide_index=True)
         st.metric("ยอดคงเหลืองานเลื่อนรวม", f"{rp['ยอดคงเหลือ'].sum():,.0f} pallets")
+
+with st.sidebar.expander("📌 ปรับยอดประมาณการรับปลายทาง", expanded=False):
+    st.caption("วันที่ต้นทางจะคงยอดเดิม และปรับเฉพาะยอดประมาณการรับวันที่ปลายทาง")
+    f_date = st.date_input("วันที่เลื่อนออก", key="forecast_from_date")
+    t_date = st.date_input("วันที่รับปลายทาง", key="forecast_to_date")
+    original = st.number_input("ยอดเลื่อนเดิม (Pallets)", min_value=0.0, step=1.0, key="forecast_original")
+    remaining = st.number_input("ยอดประมาณการรับคงเหลือปลายทาง (Pallets)", min_value=0.0, step=1.0, key="forecast_remaining")
+    if st.button("💾 บันทึกยอดปลายทาง", key="save_forecast_adjustment"):
+        if f_date == t_date:
+            st.warning("วันที่ต้นทางและปลายทางต้องไม่เป็นวันเดียวกัน")
+        elif remaining > original:
+            st.warning("ยอดปลายทางต้องไม่มากกว่ายอดเลื่อนเดิม")
+        else:
+            save_forecast_adjustment(f_date, t_date, original, remaining)
+            st.success("บันทึกแล้ว โดยไม่แก้ไขยอดของวันที่ต้นทาง")
+            st.metric("วันที่ต้นทาง", f"{original:,.0f} pallets")
+            st.metric("วันที่ปลายทาง", f"{remaining:,.0f} pallets")
+            st.metric("ยอดที่ปรับลด", f"{original - remaining:,.0f} pallets")
 
 with st.sidebar.expander("🔎 บันทึกยอดงานเลื่อนราย PO", expanded=False):
     st.caption("วางรูปแบบ PO,ยอดงานเลื่อนเดิม ต่อบรรทัด เช่น 50111110177,300")
