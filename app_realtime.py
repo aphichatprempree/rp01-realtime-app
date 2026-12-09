@@ -1328,25 +1328,21 @@ with st.sidebar.expander("🔎 VLOOKUP PO งานเลื่อนส่ง�
         st.dataframe(rp, use_container_width=True, hide_index=True)
         st.metric("ยอดคงเหลืองานเลื่อนรวม", f"{rp['ยอดคงเหลือ'].sum():,.0f} pallets")
 
-with st.sidebar.expander("📌 ปรับยอดประมาณการรับปลายทาง", expanded=False):
-    st.caption("วันที่ต้นทางจะคงยอดเดิม และปรับเฉพาะยอดประมาณการรับวันที่ปลายทาง")
-    f_date = st.date_input("วันที่เลื่อนออก", key="forecast_from_date")
-    t_date = st.date_input("วันที่รับปลายทาง", key="forecast_to_date")
-    original = st.number_input("ยอดเลื่อนเดิม (Pallets)", min_value=0.0, step=1.0, key="forecast_original")
-    remaining = st.number_input("ยอดประมาณการรับคงเหลือปลายทาง (Pallets)", min_value=0.0, step=1.0, key="forecast_remaining")
-    if st.button("💾 บันทึกยอดปลายทาง", key="save_forecast_adjustment"):
+with st.sidebar.expander("📤 เลื่อนส่ง", expanded=False):
+    st.caption("บันทึกยอดงานเลื่อนและปรับยอดประมาณการรับของวันที่ปลายทาง")
+    f_date = st.date_input("วันที่เลื่อนออก", key="forecast_from_date_main")
+    t_date = st.date_input("วันที่รับปลายทาง", key="forecast_to_date_main")
+    original = st.number_input("ยอดเลื่อนเดิม (Pallets)", min_value=0.0, step=1.0, key="forecast_original_main")
+    remaining = st.number_input("ยอดประมาณการรับคงเหลือปลายทาง (Pallets)", min_value=0.0, step=1.0, key="forecast_remaining_main")
+    if st.button("💾 บันทึกยอดเลื่อน", key="save_forecast_adjustment_main"):
         if f_date == t_date:
             st.warning("วันที่ต้นทางและปลายทางต้องไม่เป็นวันเดียวกัน")
         elif remaining > original:
             st.warning("ยอดปลายทางต้องไม่มากกว่ายอดเลื่อนเดิม")
         else:
             save_forecast_adjustment(f_date, t_date, original, remaining)
-            st.success("บันทึกแล้ว โดยไม่แก้ไขยอดของวันที่ต้นทาง")
-            st.metric("วันที่ต้นทาง", f"{original:,.0f} pallets")
-            st.metric("วันที่ปลายทาง", f"{remaining:,.0f} pallets")
-            st.metric("ยอดที่ปรับลด", f"{original - remaining:,.0f} pallets")
-
-with st.sidebar.expander("🔎 บันทึกยอดงานเลื่อนราย PO", expanded=False):
+            st.success("บันทึกแล้ว โดยยอดต้นทางยังคงเดิม")
+    st.divider()
     st.caption("วางรูปแบบ PO,ยอดงานเลื่อนเดิม ต่อบรรทัด เช่น 50111110177,300")
     po_check_text = st.text_area(
         "PO เลื่อนส่งและยอดเดิม",
