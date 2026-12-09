@@ -1328,7 +1328,8 @@ with st.sidebar.expander("🔎 VLOOKUP PO งานเลื่อนส่ง�
         st.dataframe(rp, use_container_width=True, hide_index=True)
         st.metric("ยอดคงเหลืองานเลื่อนรวม", f"{rp['ยอดคงเหลือ'].sum():,.0f} pallets")
 
-with st.sidebar.expander("📤 เลื่อนส่ง", expanded=False):
+with menu[3]:
+    st.markdown("### 📤 เลื่อนส่ง · ปรับยอดประมาณการปลายทาง")
     st.caption("บันทึกยอดงานเลื่อนและปรับยอดประมาณการรับของวันที่ปลายทาง")
     f_date = st.date_input("วันที่เลื่อนออก", key="forecast_from_date_main")
     t_date = st.date_input("วันที่รับปลายทาง", key="forecast_to_date_main")
