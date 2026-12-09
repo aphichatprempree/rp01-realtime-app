@@ -527,7 +527,11 @@ def load_snapshot(date_value):
 # หลักการ: PO ที่ยัง "พบ" ใน RP01 ล่าสุด = ยังค้าง (ยอดเลื่อนคงเหลือ)
 #          PO ที่ "ไม่พบ" = ถูก Verified ไปแล้ว  ·  ยอดตั้งต้นถูกจดจำไว้ใน postpone_move.pallets
 FOUND_LABEL = "⏳ ยังค้าง"
-MISSING_LABEL = "✅ Verified / ไม่พบ"
+MISSING_LABEL = "✅ Verified"
+STALE_LABEL = "❓ ยืนยันไม่ได้ (ข้อมูลเก่า)"
+UNKNOWN_LABEL = "❓ ยืนยันไม่ได้ (ไม่พบเลย)"
+PENDING_LABELS = (FOUND_LABEL, STALE_LABEL, UNKNOWN_LABEL)  # นับเป็นยังค้างไว้ก่อน
+UNCERTAIN_LABELS = (STALE_LABEL, UNKNOWN_LABEL)
 
 def latest_batch():
     """(เวลา Import ล่าสุด, [วันที่ที่ถูกบันทึกในการ Import ครั้งนั้น]) · ไม่มีข้อมูล = (None, [])"""
@@ -562,6 +566,29 @@ def po_map_for_batch(stamp):
             result[po] = (cur[0] + float(qty), cur[1] + [d]) if cur else (float(qty), [d])
     return result
 
+@st.cache_data(show_spinner=False)
+def po_map_old(stamp):
+    """{PO: (พาเลท, [วันที่])} จาก RP01 รุ่นเก่า (ไม่ใช่ Import ล่าสุด) ใช้อ้างอิงเมื่อ RP01 ล่าสุดไม่มีวันที่นั้น
+    PO ซ้ำหลายวัน ใช้ของวันล่าสุดเท่านั้น (ไม่รวมข้ามวัน)"""
+    with ENGINE.connect() as con:
+        dates = [r[0] for r in con.execute(
+            text("SELECT report_date FROM daily_snapshot WHERE updated_at<>:u ORDER BY report_date"),
+            {"u": stamp}).fetchall()]
+    result = {}
+    for d in dates:
+        snap = load_snapshot(d)
+        if snap is None or snap.empty:
+            continue
+        pc = find_col(snap, ["P/O", "PO", "Purchase Order"], contains=["purchaseorder", "pono"])
+        gc = find_col(snap, ["Pallets Qty", "Pallet Qty", "Palletes"], contains=["pallet"])
+        if pc is None or gc is None:
+            continue
+        tmp = pd.DataFrame({"po": clean_po(snap[pc]), "p": to_num(snap[gc])})
+        tmp = tmp[tmp["po"] != ""]
+        for po, qty in tmp.groupby("po")["p"].sum().items():
+            result[po] = (float(qty), [d])
+    return result
+
 def parse_po_list(value):
     """ข้อความที่วาง (บรรทัดละ 1 PO / คั่นด้วยเว้นวรรค , ;) -> รายการ PO ไม่ซ้ำ เรียงตามที่วาง"""
     tokens = [t for t in re.split(r"[\s,;]+", str(value or "")) if t]
@@ -570,35 +597,52 @@ def parse_po_list(value):
     cleaned = clean_po(pd.Series(tokens, dtype=object))
     return list(dict.fromkeys(p for p in cleaned if p))
 
-def lookup_po_table(pos):
-    """VLOOKUP รายการ PO กับ RP01 ที่ Import ล่าสุด · คืน None ถ้ายังไม่เคย Import"""
-    stamp, _ = latest_batch()
+def lookup_po_table(pos, from_date="", to_date=""):
+    """VLOOKUP รายการ PO กับ RP01 ที่ Import ล่าสุด · คืน None ถ้ายังไม่เคย Import
+    'ไม่พบ = Verified' ใช้ได้ก็ต่อเมื่อ RP01 ล่าสุดมีวันที่ต้นทาง/ปลายทางของงานเลื่อนครบ
+    ถ้า RP01 ล่าสุดไม่มีวันนั้น จะยืนยันไม่ได้ว่า Verified -> นับเป็นยังค้างไว้ก่อน (ใช้ข้อมูลเก่าอ้างอิงพาเลท)"""
+    stamp, batch_dates = latest_batch()
     if not stamp:
         return None
     mp = po_map_for_batch(stamp)
+    needed = [d for d in (from_date, to_date) if d]
+    covered = bool(needed) and all(d in batch_dates for d in needed)
+    old = None
     rows = []
     for po in pos:
         if po in mp:
             qty, days = mp[po]
             rows.append([po, FOUND_LABEL, qty, ", ".join(fmt_date(x) for x in dict.fromkeys(days))])
-        else:
+        elif covered:
             rows.append([po, MISSING_LABEL, 0.0, "-"])
+        else:
+            if old is None:
+                old = po_map_old(stamp)
+            if po in old:
+                qty, days = old[po]
+                rows.append([po, STALE_LABEL, qty, f"{fmt_date(days[0])} (เก่า)"])
+            else:
+                rows.append([po, UNKNOWN_LABEL, 0.0, "-"])
     return pd.DataFrame(rows, columns=["PO", "สถานะ", "Pallets", "วันที่ใน RP01"])
 
 def move_status(m):
     """สรุปงานเลื่อน 1 รายการ: ยอดตั้งต้น (จำไว้) / Verified แล้ว / คงเหลือ (จากการเทียบ PO)"""
     original = float(m["pallets"])
     pos = parse_po_list(m.get("po_list", ""))
-    status = {"original": original, "remaining": original, "verified": 0.0,
+    status = {"original": original, "remaining": original, "verified": 0.0, "uncertain": 0,
               "has_po": bool(pos), "po_total": len(pos), "po_found": 0, "table": None}
     if not pos:
         return status
-    table = lookup_po_table(pos)
+    table = lookup_po_table(pos, m.get("from", ""), m.get("to", ""))
     if table is None:  # ยังไม่เคย Import RP01 -> ยังเทียบไม่ได้ ใช้ยอดตั้งต้นไปก่อน
         return status
+    uncertain = int(table["สถานะ"].isin(UNCERTAIN_LABELS).sum())
+    unknown_n = int((table["สถานะ"] == UNKNOWN_LABEL).sum())
     remaining = float(table["Pallets"].sum())
-    status.update(remaining=remaining, verified=max(0.0, original - remaining),
-                  po_found=int((table["สถานะ"] == FOUND_LABEL).sum()), table=table)
+    if unknown_n:  # มี PO ที่ไม่รู้พาเลทเลย -> คำนวณยอดไม่ได้ ใช้ยอดตั้งต้นไปก่อน
+        remaining = original
+    status.update(remaining=remaining, verified=max(0.0, original - remaining), uncertain=uncertain,
+                  po_found=int(table["สถานะ"].isin(PENDING_LABELS).sum()), table=table)
     return status
 
 
@@ -1297,8 +1341,8 @@ with st.sidebar:
             # ---- วางเลข PO เลื่อนส่ง -> VLOOKUP กับ RP01 ล่าสุด -> ได้ยอดคงเหลือ / Verified ----
             batch_stamp, batch_dates = latest_batch()
             if batch_stamp:
-                st.info(f"ระบบเทียบ PO กับ RP01 ที่ Import ล่าสุด · {fmt_stamp(batch_stamp)} "
-                        f"({len(batch_dates)} วัน)")
+                st.info(f"ระบบเทียบ PO กับ RP01 ที่ Import ล่าสุด · {fmt_stamp(batch_stamp)} · "
+                        f"มีข้อมูลวันที่: {', '.join(fmt_date(d) for d in batch_dates)}")
             else:
                 st.info("กรุณา Import RP01 ก่อน ระบบจึงจะเทียบ PO ได้")
             with st.form("postpone_po_form", clear_on_submit=False):
@@ -1318,16 +1362,24 @@ with st.sidebar:
 
             if po_check or po_save:
                 pos = parse_po_list(po_text)
-                table = lookup_po_table(pos) if (pos and batch_stamp) else None
+                table = lookup_po_table(pos, str(po_from), str(po_to)) if (pos and batch_stamp) else None
                 if not pos:
                     st.warning("กรุณาวาง PO อย่างน้อย 1 รายการ")
                 elif table is None:
                     st.warning("กรุณา Import RP01 ก่อน ระบบจึงจะเทียบ PO ได้")
                 else:
                     found_n = int((table["สถานะ"] == FOUND_LABEL).sum())
+                    verified_n = int((table["สถานะ"] == MISSING_LABEL).sum())
+                    uncertain_n = int(table["สถานะ"].isin(UNCERTAIN_LABELS).sum())
                     found_pallets = float(table["Pallets"].sum())
-                    st.caption(f"PO ทั้งหมด {len(pos):,} · ยังค้าง {found_n:,} · "
-                               f"Verified/ไม่พบ {len(pos) - found_n:,} · พาเลทที่ยังค้าง {found_pallets:,.0f}")
+                    st.caption(f"PO ทั้งหมด {len(pos):,} · ยังค้าง {found_n:,} · Verified {verified_n:,} · "
+                               f"ยืนยันไม่ได้ {uncertain_n:,} · พาเลทที่ยังค้าง {found_pallets:,.0f}")
+                    if uncertain_n:
+                        missing_days = [d for d in (str(po_from), str(po_to)) if d not in batch_dates]
+                        st.warning("RP01 ที่ Import ล่าสุดไม่มีข้อมูลวันที่ "
+                                   + ", ".join(fmt_date(d) for d in missing_days)
+                                   + " จึงยืนยันไม่ได้ว่า PO เหล่านี้ Verified แล้ว · ระบบนับเป็น 'ยังค้าง' ไว้ก่อน "
+                                   "(พาเลทอ้างอิงจากข้อมูลเก่า) · Import RP01 ที่มีวันที่นั้นเพื่อยืนยัน")
                     st.dataframe(table, use_container_width=True, hide_index=True)
                     if po_save:
                         existing = next((m for m in list_moves()
@@ -1518,6 +1570,9 @@ def pp_row(icon, label, m, date_key, color):
             detail = ('<span style="font-size:15px;font-weight:700;color:#475569">'
                       f'· ตั้งต้น {m["original"]:,.0f} · Verified แล้ว {m["verified"]:,.0f} '
                       f'· PO ค้าง {m["po_found"]:,}/{m["po_total"]:,}</span>')
+            if m["uncertain"]:
+                detail += ('<span style="font-size:14px;font-weight:700;color:#8a5300">'
+                           f'⚠️ {m["uncertain"]:,} PO ยืนยันไม่ได้ (RP01 ล่าสุดไม่มีวันที่ต้นทาง)</span>')
         else:
             detail = ('<span style="font-size:15px;font-weight:700;color:#8a5300">'
                       f'· ตั้งต้น {m["original"]:,.0f} · รอ Import RP01 เพื่อเทียบ PO</span>')
@@ -1577,7 +1632,8 @@ for m in moves_in + moves_out:
         c3.metric("คงเหลือ", f"{m['remaining']:,.0f}")
         st.dataframe(m["table"], use_container_width=True, hide_index=True)
         st.caption(f"เทียบกับ RP01 ที่ Import ล่าสุด {fmt_stamp(_pp_stamp)} · "
-                   "ไม่พบใน RP01 = Verified แล้ว (ถ้า Import RP01 เก่า ผลจะคลาดเคลื่อน)")
+                   "ไม่พบใน RP01 = Verified เฉพาะเมื่อ RP01 ล่าสุดมีวันต้นทาง/ปลายทางนั้นอยู่ · "
+                   "ถ้าไม่มี ระบบนับเป็นยังค้างและขึ้น 'ยืนยันไม่ได้'")
 
 # ------------- สรุปแบบกระชับ: พื้นที่จัดเก็บ / PMA TYP / Supplier พิเศษ -------------
 # Supplier special categories
