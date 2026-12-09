@@ -428,6 +428,13 @@ def save_forecast_adjustment(from_date, to_date, original, remaining):
         """), {"f": str(from_date), "t": str(to_date), "o": float(original),
                 "r": float(remaining), "u": now_iso()})
 
+def get_forecast_remaining(to_date):
+    with ENGINE.connect() as con:
+        row = con.execute(text(
+            "SELECT remaining_pallets FROM postpone_forecast WHERE to_date=:t ORDER BY updated_at DESC"
+        ), {"t": str(to_date)}).fetchone()
+    return float(row[0]) if row else None
+
 def save_postpone_po(from_date, to_date, po, pallets, note=""):
     with ENGINE.begin() as con:
         con.execute(text("""
@@ -1393,7 +1400,9 @@ with st.sidebar.expander("🔎 บันทึกยอดงานเลื่�
 day_key = str(selected_date)
 moves_in = [m for m in list_moves() if m["to"] == day_key]
 moves_out = [m for m in list_moves() if m["from"] == day_key]
-postpone_in = sum(m["pallets"] for m in moves_in)
+saved_target_remaining = get_forecast_remaining(day_key)
+postpone_in = (saved_target_remaining if saved_target_remaining is not None
+               else sum(m["pallets"] for m in moves_in))
 postpone_out = sum(m["pallets"] for m in moves_out)
 
 # ---------------------- Main Dashboard -------------------
