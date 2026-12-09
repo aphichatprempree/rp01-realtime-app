@@ -1271,7 +1271,8 @@ with st.sidebar.expander("🔎 VLOOKUP PO งานเลื่อนส่ง�
     lookup_clicked = st.button("🔍 VLOOKUP กับ RP01", key="lookup_postpone_po_btn")
     if lookup_clicked:
         st.session_state["lookup_postpone_po_pending"] = lookup_text
-    if lookup_clicked and bool(globals().get("has_data", False)):
+    # คำนวณและแสดงผลหลังจากโหลด df/คอลัมน์ RP01 เสร็จแล้วด้านล่างเท่านั้น
+    if False:
         lookup_pos = [clean_po(pd.Series([x.strip()])).iloc[0] for x in lookup_text.splitlines() if x.strip()]
         stored = list_postpone_po(to_date=str(selected_date))
         original_map = {}
@@ -1404,8 +1405,9 @@ if pending_lookup is not None:
     result_lookup["ยอดคงเหลือ"] = result_lookup["ยอดสุทธิ RP01"]
     with st.sidebar:
         st.markdown("#### ผล VLOOKUP ล่าสุด")
-        st.dataframe(result_lookup, use_container_width=True, hide_index=True)
-        st.metric("ยอดคงเหลือรวม", f"{result_lookup['ยอดคงเหลือ'].sum():,.0f} pallets")
+        st.metric("ยอดสุทธิจาก RP01", f"{result_lookup['ยอดสุทธิ RP01'].sum():,.0f} pallets")
+        st.metric("ยอดที่ Verify แล้ว", f"{result_lookup['ยอดที่ Verify แล้ว'].sum():,.0f} pallets")
+        st.metric("ยอดคงเหลือ", f"{result_lookup['ยอดคงเหลือ'].sum():,.0f} pallets")
 
 df["_PO"] = clean_po(df[po_col])
 df["_PALLETS"] = to_num(df[pallet_col])
