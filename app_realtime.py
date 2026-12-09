@@ -1268,7 +1268,10 @@ with st.sidebar:
 with st.sidebar.expander("🔎 VLOOKUP PO งานเลื่อนส่งกับ RP01", expanded=True):
     st.caption("วางเลข PO อย่างเดียว บรรทัดละ 1 PO ระบบจะค้นหา Pallets Qty จาก RP01 ที่ Import แล้ว")
     lookup_text = st.text_area("PO เลื่อนส่ง", placeholder="50111110177\n50111110673", height=100, key="lookup_postpone_po")
-    if st.button("🔍 VLOOKUP กับ RP01", key="lookup_postpone_po_btn"):
+    lookup_clicked = st.button("🔍 VLOOKUP กับ RP01", key="lookup_postpone_po_btn")
+    if lookup_clicked:
+        st.session_state["lookup_postpone_po_pending"] = lookup_text
+    if lookup_clicked and bool(globals().get("has_data", False)):
         lookup_pos = [clean_po(pd.Series([x.strip()])).iloc[0] for x in lookup_text.splitlines() if x.strip()]
         stored = list_postpone_po(to_date=str(selected_date))
         original_map = {}
@@ -1381,6 +1384,28 @@ if po_col is None:
 if pallet_col is None:
     st.error("ไม่พบคอลัมน์ Pallets Qty ในไฟล์ RP01")
     st.stop()
+
+# ประมวลผลคำขอ VLOOKUP หลังจาก df/คอลัมน์ RP01 ถูกสร้างแล้ว
+pending_lookup = st.session_state.pop("lookup_postpone_po_pending", None)
+if pending_lookup is not None:
+    lookup_pos = [clean_po(pd.Series([x.strip()])).iloc[0] for x in pending_lookup.splitlines() if x.strip()]
+    source = df.copy()
+    source["PO"] = clean_po(source[po_col])
+    source["ยอดสุทธิ RP01"] = to_num(source[pallet_col])
+    found = source.groupby("PO", as_index=False)["ยอดสุทธิ RP01"].sum()
+    result_lookup = pd.DataFrame({"PO": lookup_pos}).merge(found, on="PO", how="left")
+    result_lookup["ยอดสุทธิ RP01"] = result_lookup["ยอดสุทธิ RP01"].fillna(0.0)
+    stored_lookup = list_postpone_po(to_date=str(selected_date))
+    original_lookup = {}
+    for row in stored_lookup:
+        original_lookup[row["po"]] = original_lookup.get(row["po"], 0) + row["pallets"]
+    result_lookup["ยอดงานเลื่อนเดิม"] = result_lookup["PO"].map(original_lookup).fillna(0.0)
+    result_lookup["ยอดที่ Verify แล้ว"] = (result_lookup["ยอดงานเลื่อนเดิม"] - result_lookup["ยอดสุทธิ RP01"]).clip(lower=0)
+    result_lookup["ยอดคงเหลือ"] = result_lookup["ยอดสุทธิ RP01"]
+    with st.sidebar:
+        st.markdown("#### ผล VLOOKUP ล่าสุด")
+        st.dataframe(result_lookup, use_container_width=True, hide_index=True)
+        st.metric("ยอดคงเหลือรวม", f"{result_lookup['ยอดคงเหลือ'].sum():,.0f} pallets")
 
 df["_PO"] = clean_po(df[po_col])
 df["_PALLETS"] = to_num(df[pallet_col])
