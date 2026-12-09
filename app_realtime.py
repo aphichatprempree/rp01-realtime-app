@@ -1275,10 +1275,14 @@ with st.sidebar.expander("🔎 VLOOKUP PO งานเลื่อนส่ง�
         for row in stored:
             original_map[row["po"]] = original_map.get(row["po"], 0) + row["pallets"]
         rp = pd.DataFrame({"PO": lookup_pos})
-        if has_data and po_col and pallet_col:
-            source = df.copy()
-            source["PO"] = clean_po(source[po_col])
-            source["ยอดสุทธิ RP01"] = to_num(source[pallet_col])
+        data_ready = bool(globals().get("has_data", False))
+        source_df = globals().get("df")
+        source_po_col = globals().get("po_col")
+        source_pallet_col = globals().get("pallet_col")
+        if data_ready and source_df is not None and source_po_col and source_pallet_col:
+            source = source_df.copy()
+            source["PO"] = clean_po(source[source_po_col])
+            source["ยอดสุทธิ RP01"] = to_num(source[source_pallet_col])
             found = source.groupby("PO", as_index=False)["ยอดสุทธิ RP01"].sum()
             rp = rp.merge(found, on="PO", how="left")
         else:
@@ -1291,7 +1295,7 @@ with st.sidebar.expander("🔎 VLOOKUP PO งานเลื่อนส่ง�
         st.dataframe(rp, use_container_width=True, hide_index=True)
         st.metric("ยอดคงเหลืองานเลื่อนรวม", f"{rp['ยอดคงเหลือ'].sum():,.0f} pallets")
 
-with st.expander("🔎 บันทึกยอดงานเลื่อนราย PO", expanded=False):
+with st.sidebar.expander("🔎 บันทึกยอดงานเลื่อนราย PO", expanded=False):
     st.caption("วางรูปแบบ PO,ยอดงานเลื่อนเดิม ต่อบรรทัด เช่น 50111110177,300")
     po_check_text = st.text_area(
         "PO เลื่อนส่งและยอดเดิม",
