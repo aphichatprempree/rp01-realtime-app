@@ -1402,6 +1402,25 @@ postpone_in = (saved_target_remaining if saved_target_remaining is not None
                else sum(m["pallets"] for m in moves_in))
 postpone_out = sum(m["pallets"] for m in moves_out)
 
+# ------------------------- Spacing --------------------------
+SPACING_CSS = """<style>
+.block-container { padding:3rem 1.5rem 2rem !important; }
+[data-testid="stMain"] [data-testid="stVerticalBlock"] { gap:.75rem; }
+[data-testid="stMain"] [data-testid="stHorizontalBlock"] { gap:12px; }
+[data-testid="stMain"] [data-testid="stElementContainer"]:has(> [data-testid="stMarkdown"] style:only-child) { display:none; }
+.hero { padding:20px 24px; margin-bottom:18px; }
+.kpi { box-sizing:border-box; height:136px; padding:12px 6px; display:flex; flex-direction:column; justify-content:center; gap:4px; margin-bottom:16px; }
+.kpi-label, .kpi-note { line-height:1.4; }
+.pp-card { margin:4px 0 !important; }
+.pp-head { padding:8px 16px !important; }
+.pp-card > div:not(.pp-head) { padding-left:16px !important; padding-right:16px !important; }
+.sc-head { padding:10px 16px !important; }
+.sc th, .sc td { padding:8px !important; }
+.sc th:first-child, .sc td:first-child { padding-left:16px !important; }
+.sc th:last-child, .sc td:last-child { padding-right:16px !important; }
+.sc-two { gap:16px !important; margin:16px 0 !important; }
+</style>"""
+
 # ---------------------- Main Dashboard -------------------
 st.markdown(f"""
 <div class="hero">
@@ -1672,6 +1691,7 @@ st.markdown(
     "</style>"
     f'{area_card}<div class="sc-two">{pma_card}{sp_card}</div>',
     unsafe_allow_html=True)
+st.markdown(SPACING_CSS, unsafe_allow_html=True)
 
 # Ti / Hi validation
 with menu[4]:
