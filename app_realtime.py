@@ -988,7 +988,8 @@ def require_login():
          </div>
          <div class="hero-logo">CP ALL</div>
         </div>
-        """, unsafe_allow_html=True)
+        """.replace('{svg_icon("box", 22)}', svg_icon("box", 22))
+             .replace('{svg_icon("shield", 16)}', svg_icon("shield", 16)), unsafe_allow_html=True)
         show_idle_notice()
         render_quick_login(sign_in)
         with st.form("login_form"):
