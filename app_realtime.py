@@ -21,7 +21,7 @@ import streamlit.components.v1 as components
 # =========================================================
 st.set_page_config(
     page_title="รายงานประมาณการรับสินค้า | DATA ENTRY (DCSB)",
-    page_icon="📦",
+    page_icon="▣",
     layout="wide",
     initial_sidebar_state="expanded",
 )
@@ -211,8 +211,10 @@ section[data-testid="stSidebar"] [data-testid="stDataFrame"] { background:#fff!i
 .kpi-note {font-size:12px;font-weight:700;color:#07843d;}
 .kpi.night { background:radial-gradient(circle at 15% 20%, rgba(129,140,248,.35), transparent 40%),radial-gradient(circle at 85% 80%, rgba(168,85,247,.35), transparent 45%),linear-gradient(135deg,#172554 0%,#312e81 50%,#581c87 100%); border:2px solid #818cf8; box-shadow:0 0 15px rgba(124,58,237,.45); }
 .kpi.night .kpi-label {color:#e0e7ff;}.kpi.night .kpi-value {color:#fff;text-shadow:0 0 12px #a78bfa;}.kpi.night .kpi-note {color:#c4b5fd;}
+.kpi.night .ic-tile {background:linear-gradient(145deg,#8b80ff,#6040c7) !important;box-shadow:0 5px 12px rgba(8,15,70,.35),inset 0 1px 0 rgba(255,255,255,.35);}
 .kpi.morning { background:radial-gradient(circle at 15% 15%,rgba(255,255,255,.95),transparent 38%),radial-gradient(circle at 85% 85%,rgba(251,146,60,.25),transparent 45%),linear-gradient(135deg,#fff7ed 0%,#ffedd5 40%,#fed7aa 75%,#fef3c7 100%); border:2px solid #f59e0b; box-shadow:0 5px 15px rgba(245,158,11,.22),inset 0 1px 5px rgba(255,255,255,.9); }
 .kpi.morning .kpi-label,.kpi.morning .kpi-value {color:#9a3412;font-weight:900;}.kpi.morning .kpi-note {color:#c2410c;font-weight:800;}
+.kpi.morning .ic-tile {background:linear-gradient(145deg,#ffb347,#f97316) !important;box-shadow:0 5px 12px rgba(180,83,9,.25),inset 0 1px 0 rgba(255,255,255,.5);}
 .panel { background:#fff;border:1px solid #c6d0f1;border-radius:16px;box-shadow:0 6px 16px rgba(52,70,150,.16);overflow:hidden;margin:7px 0 14px; }
 .panel-head {padding:9px 15px;color:#fff;font-size:19px;font-weight:800;background:linear-gradient(90deg,#2d36c4,#5b6cff);}
 .panel-head.cyan {background:linear-gradient(90deg,#078acb,#08b5e9);}.panel-head.green {background:linear-gradient(90deg,#087b4c,#13b76e);}.panel-head.purple {background:linear-gradient(90deg,#6840bb,#a46de9);}
@@ -293,8 +295,8 @@ def shift_label(minutes):
     if pd.isna(minutes):
         return "ไม่ระบุเวลา"
     if minutes < 5 * 60:
-        return "🌙 กะดึก"
-    return "☀️ กะเช้า"
+        return "กะดึก"
+    return "กะเช้า"
 
 def minutes_to_hms(minutes):
     if pd.isna(minutes):
@@ -878,7 +880,7 @@ def render_quick_login(do_sign_in):
             st.rerun()
     with st.expander("ลืมบัญชีในเครื่องนี้ (สำหรับเครื่องที่ใช้ร่วมกัน)"):
         for i, (token, user) in enumerate(accounts):
-            if st.button(f"🗑️ ลืม {_rm_name(user)}", key=f"rm_forget_{i}", use_container_width=True):
+            if st.button(f"⌫ ลืม {_rm_name(user)}", key=f"rm_forget_{i}", use_container_width=True):
                 forget_token(token)
                 st.rerun()
     st.caption("หรือเข้าสู่ระบบด้วยบัญชีอื่น")
@@ -980,9 +982,9 @@ def require_login():
         </style>
         <div class="hero login-hero">
          <div class="lh-text">
-          <div class="lh-title">📦 รายงานประมาณการรับสินค้า</div>
+          <div class="lh-title">{svg_icon("box", 22)} รายงานประมาณการรับสินค้า</div>
           <div class="lh-sub">โปรแกรมบันทึกข้อมูลการรับสินค้า (Data Entry)<br>ศูนย์กระจายสินค้า DCSB</div>
-          <div class="lh-badge">🔒 กรุณาเข้าสู่ระบบเพื่อใช้งาน</div>
+          <div class="lh-badge">{svg_icon("shield", 16)} กรุณาเข้าสู่ระบบเพื่อใช้งาน</div>
          </div>
          <div class="hero-logo">CP ALL</div>
         </div>
@@ -1114,19 +1116,19 @@ def render_account_panel(me):
                 pd.DataFrame([{"User": u["username"], "สิทธิ์": ROLE_LABELS.get(u["role"], u["role"])} for u in users]),
                 use_container_width=True, hide_index=True,
             )
-            action = st.selectbox("เลือกรายการ", ["✏️ แก้ไข", "➕ เพิ่ม", "🗑️ ลบ"], key="auth_action")
+            action = st.selectbox("เลือกรายการ", ["✎ แก้ไข", "+ เพิ่ม", "⌫ ลบ"], key="auth_action")
         else:
             users = [me]
-            action = "✏️ แก้ไข"
+            action = "✎ แก้ไข"
         names = {u["user_key"]: u["username"] for u in users}
 
-        if action == "➕ เพิ่ม":
+        if action == "+ เพิ่ม":
             with st.form(f"auth_add_form_{ver}"):
                 name = st.text_input("User ใหม่", key=f"auth_add_name_{ver}")
                 pw = st.text_input("Password", type="password", key=f"auth_add_pw_{ver}")
                 pw2 = st.text_input("ยืนยัน Password", type="password", key=f"auth_add_pw2_{ver}")
                 role = st.selectbox("สิทธิ์", ["user", "admin"], format_func=ROLE_LABELS.get, key=f"auth_add_role_{ver}")
-                ok = st.form_submit_button("➕ เพิ่ม User", use_container_width=True)
+                ok = st.form_submit_button("+ เพิ่ม User", use_container_width=True)
             if ok:
                 error = create_user(name, pw, pw2, role)
                 if error:
@@ -1134,7 +1136,7 @@ def render_account_panel(me):
                 else:
                     finish_user_change(f"เพิ่ม User {name.strip()} แล้ว")
 
-        elif action == "✏️ แก้ไข":
+        elif action == "✎ แก้ไข":
             keys = list(names)
             target = st.selectbox(
                 "User ที่ต้องการแก้ไข", keys, index=keys.index(me["user_key"]),
@@ -1154,7 +1156,7 @@ def render_account_panel(me):
                 # A normal user must confirm the current password before changing the account.
                 old_pw = "" if is_admin else st.text_input(
                     "Password ปัจจุบัน", type="password", key=f"auth_edit_old_{ver}")
-                ok = st.form_submit_button("💾 บันทึกการแก้ไข", use_container_width=True)
+                    ok = st.form_submit_button("▣ บันทึกการแก้ไข", use_container_width=True)
             if ok:
                 error = None
                 if not is_admin and not hmac.compare_digest(
@@ -1177,7 +1179,7 @@ def render_account_panel(me):
                     target = st.selectbox("User ที่ต้องการลบ", others, format_func=names.get,
                                           key=f"auth_del_pick_{ver}")
                     sure = st.checkbox("ยืนยันการลบ", key=f"auth_del_sure_{ver}")
-                    ok = st.form_submit_button("🗑️ ลบ User", use_container_width=True)
+                    ok = st.form_submit_button("⌫ ลบ User", use_container_width=True)
                 if ok:
                     if not sure:
                         st.warning("กรุณาติ๊ก 'ยืนยันการลบ' ก่อน")
@@ -1227,7 +1229,7 @@ with st.sidebar:
     <div style="height:3px;border-radius:3px;background:linear-gradient(90deg,#4f5bff,#9fb2ff,rgba(159,178,255,0));margin:2px 0 12px"></div>
     """, unsafe_allow_html=True)
     if IS_PERSISTENT:
-        st.caption("💾 ฐานข้อมูลถาวร เชื่อมต่อแล้ว — ข้อมูลไม่หายเมื่อรีสตาร์ท")
+        st.caption("▣ ฐานข้อมูลถาวร เชื่อมต่อแล้ว — ข้อมูลไม่หายเมื่อรีสตาร์ท")
     else:
         st.caption("")
     menu = render_account_panel(current_user)
@@ -1303,15 +1305,15 @@ with st.sidebar:
         with st.form("postpone_form", clear_on_submit=False):
             postpone_date = st.date_input("วันที่บันทึก", value=selected_date, format="DD/MM/YYYY")
             with st.container(border=True, key="pp_in"):
-                p_in = st.number_input("📥 เลื่อนเข้า (+)", min_value=0.0, step=1.0, value=0.0)
+                p_in = st.number_input("↓ เลื่อนเข้า (+)", min_value=0.0, step=1.0, value=0.0)
                 p_from = st.date_input("เลื่อนเข้ามาจากวันที่", value=None, format="DD/MM/YYYY",
                                        help="วันต้นทางจะถูกหักยอดให้อัตโนมัติ")
             with st.container(border=True, key="pp_out"):
-                p_out = st.number_input("📤 เลื่อนออก (-)", min_value=0.0, step=1.0, value=0.0)
+                p_out = st.number_input("↑ เลื่อนออก (-)", min_value=0.0, step=1.0, value=0.0)
                 p_to = st.date_input("เลื่อนออกไปวันที่", value=None, format="DD/MM/YYYY",
                                      help="วันปลายทางจะถูกบวกยอดให้อัตโนมัติ")
             p_note = st.text_input("หมายเหตุ", placeholder="เช่น เลื่อนเข้า/เลื่อนออก")
-            save_btn = st.form_submit_button("💾 บันทึกเก็บไว้", use_container_width=True)
+            save_btn = st.form_submit_button("▣ บันทึกเก็บไว้", use_container_width=True)
         st.caption("กรอกฝั่งเดียวพอ อีกวันระบบบวก/หักให้เอง · บันทึกคู่วันเดิมซ้ำ = แก้ไขยอด")
         if save_btn:
             if postpone_date is None:
@@ -1336,7 +1338,7 @@ with st.sidebar:
         if all_moves:
             labels = [f"{move_date(m['from'])} → {move_date(m['to'])} · {m['pallets']:,.0f}" for m in all_moves]
             pick = st.selectbox("รายการที่บันทึกไว้", range(len(all_moves)), format_func=lambda i: labels[i])
-            if st.button("🗑️ ลบรายการนี้", key="move_delete", use_container_width=True):
+            if st.button("⌫ ลบรายการนี้", key="move_delete", use_container_width=True):
                 delete_move(all_moves[pick]["from"], all_moves[pick]["to"])
                 st.rerun()
 
@@ -1375,13 +1377,13 @@ with st.sidebar.expander("VLOOKUP PO งานเลื่อนส่งกั�
         st.metric("ยอดคงเหลืองานเลื่อนรวม", f"{rp['ยอดคงเหลือ'].sum():,.0f} pallets")
 
 with menu[3]:
-    st.markdown("### 📤 เลื่อนส่ง · ปรับยอดประมาณการปลายทาง")
+    st.markdown("### ↑ เลื่อนส่ง · ปรับยอดประมาณการปลายทาง")
     st.caption("บันทึกยอดงานเลื่อนและปรับยอดประมาณการรับของวันที่ปลายทาง")
     f_date = st.date_input("วันที่เลื่อนออก", key="forecast_from_date_main")
     t_date = st.date_input("วันที่รับปลายทาง", key="forecast_to_date_main")
     original = st.number_input("ยอดเลื่อนเดิม (Pallets)", min_value=0.0, step=1.0, key="forecast_original_main")
     remaining = st.number_input("ยอดประมาณการรับคงเหลือปลายทาง (Pallets)", min_value=0.0, step=1.0, key="forecast_remaining_main")
-    if st.button("💾 บันทึกยอดเลื่อน", key="save_forecast_adjustment_main"):
+    if st.button("▣ บันทึกยอดเลื่อน", key="save_forecast_adjustment_main"):
         if f_date == t_date:
             st.warning("วันที่ต้นทางและปลายทางต้องไม่เป็นวันเดียวกัน")
         elif remaining > original:
@@ -1401,7 +1403,7 @@ with menu[3]:
                                    format="DD/MM/YYYY", key="postpone_po_source_date")
     po_target_date = st.date_input("วันที่ปลายทาง", value=selected_date,
                                    format="DD/MM/YYYY", key="postpone_po_target_date")
-    if st.button("💾 บันทึก PO งานเลื่อน / ตรวจสอบยอดสุทธิ", key="save_and_check_postpone_po"):
+    if st.button("▣ บันทึก PO งานเลื่อน / ตรวจสอบยอดสุทธิ", key="save_and_check_postpone_po"):
         entries = []
         invalid = []
         for line in po_check_text.splitlines():
@@ -1478,7 +1480,7 @@ st.markdown(f"""
 """, unsafe_allow_html=True)
 
 if not has_data and not postpone_in:
-    st.info("📂 วันที่นี้ยังไม่เคย Import ข้อมูล RP01 — ทุกตัวเลขแสดงเป็น 0 (Import ไฟล์ RP01 ที่แถบด้านซ้ายเพื่อบันทึกข้อมูลวันนี้)")
+    st.info("▣ วันที่นี้ยังไม่เคย Import ข้อมูล RP01 — ทุกตัวเลขแสดงเป็น 0 (Import ไฟล์ RP01 ที่แถบด้านซ้ายเพื่อบันทึกข้อมูลวันนี้)")
 
 # Identify core columns safely
 vendor_name_col = find_col(df, ["Vendor Name"], contains=["vendorname","suppliername"])
@@ -1778,7 +1780,7 @@ with menu[5]:
             win["ถึงเวลา"] = win["_LAST"].map(minutes_to_hms)
             win["กะ"] = win["_FIRST"].map(shift_label)
             win = win.sort_values("_ORDER")
-            shift_pick = st.selectbox("แสดงกะ", ["ทั้งหมด", "🌙 กะดึก", "☀️ กะเช้า"], key="wt_shift")
+            shift_pick = st.selectbox("แสดงกะ", ["ทั้งหมด", "กะดึก", "กะเช้า"], key="wt_shift")
             if shift_pick != "ทั้งหมด":
                 win = win[win["กะ"] == shift_pick]
             st.dataframe(
