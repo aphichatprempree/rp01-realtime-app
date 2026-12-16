@@ -1156,7 +1156,7 @@ def render_account_panel(me):
                 # A normal user must confirm the current password before changing the account.
                 old_pw = "" if is_admin else st.text_input(
                     "Password ปัจจุบัน", type="password", key=f"auth_edit_old_{ver}")
-                    ok = st.form_submit_button("▣ บันทึกการแก้ไข", use_container_width=True)
+                ok = st.form_submit_button("▣ บันทึกการแก้ไข", use_container_width=True)
             if ok:
                 error = None
                 if not is_admin and not hmac.compare_digest(
