@@ -3,6 +3,7 @@ import pandas as pd
 import datetime as dt
 from sqlalchemy import create_engine, text
 import io
+import base64
 import os
 import re
 import html
@@ -33,6 +34,39 @@ DEFAULT_COLS = ["Delivery Date", "Vendor", "Vendor Name", "Item Name", "P/O", "U
 
 # PMA TYP lookup from the supplied "TYP PMA" workbook
 PMA_TYPE_MAP = {1: 'Fresh RTE Food', 2: 'Fresh RTE Food', 3: 'Fresh RTE Food', 5: 'Counter Drink', 6: 'Fresh RTE Food', 7: 'Fresh RTE Food', 8: 'Fresh RTE Food', 10: 'Package Bev.', 11: 'Package Bev.', 12: 'Non Food', 14: 'Non Food', 16: 'Fresh RTE Food', 18: 'Non Food', 19: 'Fresh RTE Food', 20: 'Fresh RTE Food', 21: 'Fresh RTE Food', 22: 'Fresh RTE Food', 23: 'Fresh RTE Food', 24: 'Fresh RTE Food', 25: 'Fresh RTE Food', 27: 'Non Food', 28: 'Non Food', 29: 'Package Bev.', 32: 'Process Food', 33: 'Process Food', 34: 'Process Food', 35: 'Non Food', 36: 'Fresh RTE Food', 38: 'Package Bev.', 39: 'Non Food', 40: 'Process Food', 41: 'Process Food', 42: 'Package Bev.', 43: 'Non Food', 44: 'Package Bev.', 45: 'Package Bev.', 46: 'Non Food', 49: 'Package Bev.', 50: 'Non Food', 51: 'Non Food', 52: 'Non Food', 53: 'Non Food', 54: 'Non Food', 55: 'Non Food', 56: 'Non Food', 58: 'Non Food', 59: 'Non Food', 60: 'Fresh RTE Food', 61: 'Fresh RTE Food', 63: 'Process Food', 64: 'Non Food', 66: 'Non Food', 68: 'Non Food', 69: 'Non Food', 70: 'Non Food', 71: 'Non Food', 72: 'Non Food', 74: 'Non Food', 78: 'Fresh RTE Food', 80: 'Fresh RTE Food', 82: 'Fresh RTE Food', 83: 'Fresh RTE Food', 85: 'Fresh RTE Food', 86: 'Non Food', 30: 'Counter Drink', 31: 'Counter Drink', 75: 'Counter Drink', 76: 'Counter Drink', 62: 'Counter Drink', 79: 'Counter Drink', 87: 'Counter Drink', 95: 'Counter Drink', 73: 'Counter Drink'}
+
+# ------------------------- Icons --------------------------
+# Line icons from Lucide (https://lucide.dev), ISC License
+ICON_PATHS = {
+    'folder': '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" /> <path d="M12 10v6" /> <path d="m9 13 3-3 3 3" />',
+    'cal': '<path d="M8 2v3" /> <path d="M16 2v3" /> <rect x="3" y="3" width="18" height="18" rx="2" /> <path d="M3 9h18" /> <path d="M8 13h.01" /> <path d="M12 13h.01" /> <path d="M16 13h.01" /> <path d="M8 17h.01" /> <path d="M12 17h.01" /> <path d="M16 17h.01" />',
+    'filter': '<path d="M10 5H3" /> <path d="M12 19H3" /> <path d="M14 3v4" /> <path d="M16 17v4" /> <path d="M21 12h-9" /> <path d="M21 19h-5" /> <path d="M21 5h-7" /> <path d="M8 10v4" /> <path d="M8 12H3" />',
+    'truck': '<path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2" /> <path d="M15 18H9" /> <path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14" /> <circle cx="17" cy="18" r="2" /> <circle cx="7" cy="18" r="2" />',
+    'check': '<rect width="8" height="4" x="8" y="2" rx="1" ry="1" /> <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" /> <path d="m9 14 2 2 4-4" />',
+    'clock': '<circle cx="12" cy="12" r="10" /> <path d="M12 6v6l4 2" />',
+    'shield': '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" /> <path d="m9 12 2 2 4-4" />',
+    'users': '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /> <path d="M16 3.128a4 4 0 0 1 0 7.744" /> <path d="M22 21v-2a4 4 0 0 0-3-3.87" /> <circle cx="9" cy="7" r="4" />',
+    'box': '<path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z" /> <path d="M12 22V12" /> <polyline points="3.29 7 12 12 20.71 7" /> <path d="m7.5 4.27 9 5.15" />',
+    'layers': '<path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z" /> <path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12" /> <path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17" />',
+    'pallet': '<path d="M2.97 12.92A2 2 0 0 0 2 14.63v3.24a2 2 0 0 0 .97 1.71l3 1.8a2 2 0 0 0 2.06 0L12 19v-5.5l-5-3z" /> <path d="m7 16.5-4.74-2.85" /> <path d="m7 16.5 5-3" /> <path d="M7 16.5v5.17" /> <path d="M12 13.5V19l3.97 2.38a2 2 0 0 0 2.06 0l3-1.8a2 2 0 0 0 .97-1.71v-3.24a2 2 0 0 0-.97-1.71L17 10.5z" /> <path d="m17 16.5-5-3" /> <path d="m17 16.5 4.74-2.85" /> <path d="M17 16.5v5.17" /> <path d="M7.97 4.42A2 2 0 0 0 7 6.13v4.37l5 3 5-3V6.13a2 2 0 0 0-.97-1.71l-3-1.8a2 2 0 0 0-2.06 0z" /> <path d="M12 8 7.26 5.15" /> <path d="m12 8 4.74-2.85" /> <path d="M12 13.5V8" />',
+    'list': '<rect width="8" height="4" x="8" y="2" rx="1" ry="1" /> <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" /> <path d="M12 11h4" /> <path d="M12 16h4" /> <path d="M8 11h.01" /> <path d="M8 16h.01" />',
+    'moon': '<path d="M18 5h4" /> <path d="M20 3v4" /> <path d="M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401" />',
+    'sun': '<circle cx="12" cy="12" r="4" /> <path d="M12 2v2" /> <path d="M12 20v2" /> <path d="m4.93 4.93 1.41 1.41" /> <path d="m17.66 17.66 1.41 1.41" /> <path d="M2 12h2" /> <path d="M20 12h2" /> <path d="m6.34 17.66-1.41 1.41" /> <path d="m19.07 4.93-1.41 1.41" />',
+    'report': '<rect width="8" height="4" x="8" y="2" rx="1" ry="1" /> <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" /> <path d="M12 11h4" /> <path d="M12 16h4" /> <path d="M8 11h.01" /> <path d="M8 16h.01" />',
+    'chart': '<path d="M3 3v16a2 2 0 0 0 2 2h16" /> <path d="M18 17V9" /> <path d="M13 17V5" /> <path d="M8 17v-3" />',
+    'tag': '<path d="M13.172 2a2 2 0 0 1 1.414.586l6.71 6.71a2.4 2.4 0 0 1 0 3.408l-4.592 4.592a2.4 2.4 0 0 1-3.408 0l-6.71-6.71A2 2 0 0 1 6 9.172V3a1 1 0 0 1 1-1z" /> <path d="M2 7v6.172a2 2 0 0 0 .586 1.414l6.71 6.71a2.4 2.4 0 0 0 3.191.193" /> <circle cx="10.5" cy="6.5" r=".5" fill="currentColor" />',
+    'alert': '<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" /> <path d="M12 9v4" /> <path d="M12 17h.01" />',
+    'out': '<path d="m18 9-6-6-6 6" /> <path d="M12 3v14" /> <path d="M5 21h14" />',
+    'in': '<path d="M12 17V3" /> <path d="m6 11 6 6 6-6" /> <path d="M19 21H5" />',
+    'star': '<path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.12 2.12 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.12 2.12 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.12 2.12 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.12 2.12 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.12 2.12 0 0 0 1.597-1.16z" />',
+}
+
+def svg_icon(name, size=18):
+    return (f'<svg width="{size}" height="{size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" '
+            f'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.18em;flex:none">{ICON_PATHS[name]}</svg>')
+
+def icon_tile(name, c1, c2):
+    return (f'<span class="ic-tile" style="background:linear-gradient(145deg,{c1},{c2})">{svg_icon(name, 22)}</span>')
 
 # ------------------------- CSS --------------------------
 st.markdown("""
@@ -743,7 +777,7 @@ def _idle_countdown():
             st.rerun(scope="app")
         except TypeError:
             st.rerun()
-    st.caption(f"⏱️ ออกจากระบบอัตโนมัติถ้าไม่ใช้งานอีก {int(left // 60) + 1} นาที")
+    st.caption(f":material/timer: ออกจากระบบอัตโนมัติถ้าไม่ใช้งานอีก {int(left // 60) + 1} นาที")
 
 
 # ตรวจทุก 1 นาทีแม้ไม่มีใครแตะหน้าจอ (ต้องใช้ Streamlit 1.37 ขึ้นไป · รุ่นเก่าจะตรวจตอนกดครั้งถัดไปแทน)
@@ -1023,7 +1057,6 @@ section[data-testid="stSidebar"] [role="tab"] {
 section[data-testid="stSidebar"] [role="tab"] p {
   font-size:12px !important; font-weight:700 !important; line-height:1.35; white-space:normal;
   color:#1f2b5c !important; -webkit-text-fill-color:#1f2b5c !important; }
-section[data-testid="stSidebar"] [role="tab"] p::first-line { font-size:22px; }
 section[data-testid="stSidebar"] [role="tab"][aria-selected="true"] { background:#4338ca !important; border-color:#4338ca !important; }
 section[data-testid="stSidebar"] [role="tab"][aria-selected="true"] p { color:#fff !important; -webkit-text-fill-color:#fff !important; }
 section[data-testid="stSidebar"] [data-baseweb="tab-highlight"],
@@ -1041,11 +1074,23 @@ section[data-testid="stSidebar"] [role="tablist"] [role="tab"]:nth-of-type(5)::b
 section[data-testid="stSidebar"] [role="tablist"] [role="tab"]:nth-of-type(7)::before { content:"ระบบ"; }
 </style>"""
 
+def tab_icon_css():
+    """Draw a line icon above each sidebar menu label (follows the text colour)."""
+    rules = ['section[data-testid="stSidebar"] [role="tab"] p::before { content:""; display:block; width:24px; height:24px; '
+             'margin:2px auto 5px; background:currentColor; -webkit-mask:var(--ic) center/contain no-repeat; mask:var(--ic) center/contain no-repeat; }',
+             'section[data-testid="stSidebar"] [role="tab"][aria-selected="true"] p::before { background:#fff; }']
+    for i, name in enumerate(["folder", "cal", "filter", "truck", "check", "clock", "shield"], 1):
+        svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2" '
+               f'stroke-linecap="round" stroke-linejoin="round">{ICON_PATHS[name]}</svg>')
+        data = base64.b64encode(svg.encode()).decode()
+        rules.append(f'section[data-testid="stSidebar"] [role="tab"]:nth-of-type({i}) p {{ --ic:url("data:image/svg+xml;base64,{data}"); }}')
+    return "<style>" + "".join(rules) + "</style>"
+
 def render_account_panel(me):
     """Sidebar: current user, logout, icon menu, and account management. Returns the menu tabs."""
     who, out = st.columns([3, 2])
-    who.caption(f"👤 {me['username']} · {ROLE_LABELS.get(me['role'], me['role'])}")
-    if out.button("🚪 ออก", key="auth_logout", use_container_width=True):
+    who.caption(f":material/person: {me['username']} · {ROLE_LABELS.get(me['role'], me['role'])}")
+    if out.button("ออก", icon=":material/logout:", key="auth_logout", use_container_width=True):
         clear_session()
         st.rerun()
     idle_watch()
@@ -1055,8 +1100,9 @@ def render_account_panel(me):
     ver = st.session_state.get("auth_ver", 0)
     # เมนูปุ่มไอคอน: ทุกแท็บยังรันทุกครั้ง ค่าที่เลือกไว้จึงไม่หาย
     st.markdown(SIDEBAR_MENU_CSS, unsafe_allow_html=True)
-    menu = st.tabs(["📂  \nImport RP01", "📅  \nDate", "🏷️  \nFilter Time", "⏳  \nงานเลื่อนส่ง",
-                    "✅  \nTi & Hi", "⚙️  \nWindow Time", "🔐  \nUser"])
+    menu = st.tabs(["Import RP01", "Date", "Filter Time", "งานเลื่อนส่ง",
+                    "Ti & Hi", "Window Time", "User"])
+    st.markdown(tab_icon_css(), unsafe_allow_html=True)
     with menu[6]:
         st.markdown("**จัดการ User & Password**" if is_admin else "**เปลี่ยน User & Password**")
         flash = st.session_state.pop("auth_flash", None)
@@ -1294,10 +1340,10 @@ with st.sidebar:
                 delete_move(all_moves[pick]["from"], all_moves[pick]["to"])
                 st.rerun()
 
-with st.sidebar.expander("🔎 VLOOKUP PO งานเลื่อนส่งกับ RP01", expanded=True):
+with st.sidebar.expander("VLOOKUP PO งานเลื่อนส่งกับ RP01", icon=":material/search:", expanded=True):
     st.caption("วางเลข PO อย่างเดียว บรรทัดละ 1 PO ระบบจะค้นหา Pallets Qty จาก RP01 ที่ Import แล้ว")
     lookup_text = st.text_area("PO เลื่อนส่ง", placeholder="50111110177\n50111110673", height=100, key="lookup_postpone_po")
-    lookup_clicked = st.button("🔍 VLOOKUP กับ RP01", key="lookup_postpone_po_btn")
+    lookup_clicked = st.button("VLOOKUP กับ RP01", icon=":material/search:", key="lookup_postpone_po_btn")
     if lookup_clicked:
         st.session_state["lookup_postpone_po_pending"] = lookup_text
     # คำนวณและแสดงผลหลังจากโหลด df/คอลัมน์ RP01 เสร็จแล้วด้านล่างเท่านั้น
@@ -1409,9 +1455,10 @@ SPACING_CSS = """<style>
 [data-testid="stMain"] [data-testid="stHorizontalBlock"] { gap:12px; }
 [data-testid="stMain"] [data-testid="stElementContainer"]:has(> [data-testid="stMarkdown"] style:only-child) { display:none; }
 .hero { padding:20px 24px; margin-bottom:18px; }
-.kpi { box-sizing:border-box; height:136px; padding:12px 6px; display:flex; flex-direction:column; justify-content:center; gap:4px; margin-bottom:16px; }
+.ic-tile { display:flex; width:40px; height:40px; margin:0 auto 6px; border-radius:12px; align-items:center; justify-content:center; color:#fff; box-shadow:0 4px 10px rgba(30,45,110,.25), inset 0 1px 0 rgba(255,255,255,.4); }
+.kpi { box-sizing:border-box; height:172px; padding:12px 6px; display:flex; flex-direction:column; justify-content:center; gap:4px; margin-bottom:16px; }
 .kpi-label, .kpi-note { line-height:1.4; }
-.pp-card { margin:4px 0 !important; }
+.pp-card { margin:4px 0 18px !important; }
 .pp-head { padding:8px 16px !important; }
 .pp-card > div:not(.pp-head) { padding-left:16px !important; padding-right:16px !important; }
 .sc-head { padding:10px 16px !important; }
@@ -1424,7 +1471,7 @@ SPACING_CSS = """<style>
 # ---------------------- Main Dashboard -------------------
 st.markdown(f"""
 <div class="hero">
- <div><div class="hero-title">📋 รายงานประมาณการรับสินค้า ประจำวันที่ {fmt_date(selected_date)}</div>
+ <div><div class="hero-title">{svg_icon("report", 30)} รายงานประมาณการรับสินค้า ประจำวันที่ {fmt_date(selected_date)}</div>
  <div class="hero-sub">DATA ENTRY (DCSB) • RECEIVING FORECAST DASHBOARD</div></div>
  <div class="hero-logo">CP ALL</div>
 </div>
@@ -1528,13 +1575,13 @@ def share(frame):
 
 # KPI cards
 kpis = [
-    ("👥","Total Sup.",f"{total_sup:,}",""),
-    ("📦","Item",f"{total_item:,}",""),
-    ("🛢️","UOM Qty",f"{total_uom:,.0f}",""),
-    ("🪵","Net Pallets",f"{total_pallets:,.0f}","ยอดเต็ม (ยังไม่หักงานเลื่อน)"),
-    ("📋","PO รวมทั้งหมด",f"{total_po:,}",f"กะดึก {night_po:,} + กะเช้า {morning_po:,} PO"),
-    ("🌙","กะดึก (17:00-05:00)",f"{night_pallets:,.0f}",f"{night_po:,} PO ({night_pct:.1f}%)"),
-    ("☀️","กะเช้า (05:00-17:00)",f"{morning_pallets:,.0f}",f"{morning_po:,} PO ({morning_pct:.1f}%)"),
+    (icon_tile("users","#6b7bff","#3a3de0"),"Total Sup.",f"{total_sup:,}",""),
+    (icon_tile("box","#22c1e8","#0779b8"),"Item",f"{total_item:,}",""),
+    (icon_tile("layers","#a46de9","#6840bb"),"UOM Qty",f"{total_uom:,.0f}",""),
+    (icon_tile("pallet","#2fcf85","#087b4c"),"Net Pallets",f"{total_pallets:,.0f}","ยอดเต็ม (ยังไม่หักงานเลื่อน)"),
+    (icon_tile("list","#ff8fab","#d6336c"),"PO รวมทั้งหมด",f"{total_po:,}",f"กะดึก {night_po:,} + กะเช้า {morning_po:,} PO"),
+    (icon_tile("moon","#8b8cf8","#5b3fd0"),"กะดึก (17:00-05:00)",f"{night_pallets:,.0f}",f"{night_po:,} PO ({night_pct:.1f}%)"),
+    (icon_tile("sun","#ffb347","#ea6a0c"),"กะเช้า (05:00-17:00)",f"{morning_pallets:,.0f}",f"{morning_po:,} PO ({morning_pct:.1f}%)"),
 ]
 cols = st.columns(7)
 for i,(icon,label,value,note) in enumerate(kpis):
@@ -1566,8 +1613,8 @@ def pp_num(label, value, color, bg="#f5f7fc"):
             f'<div style="font-size:12px;font-weight:700;color:#475569">{label}</div>'
             f'<div style="font-size:22px;font-weight:800;line-height:1.3;color:{color}">{value}</div></div>')
 
-pp_body = [pp_row("📤", "เลื่อนออก", m, "to", "#c92a2a") for m in moves_out]
-pp_body += [pp_row("📥", "เลื่อนเข้า", m, "from", "#15803d") for m in moves_in]
+pp_body = [pp_row(svg_icon("out"), "เลื่อนออก", m, "to", "#c92a2a") for m in moves_out]
+pp_body += [pp_row(svg_icon("in"), "เลื่อนเข้า", m, "from", "#15803d") for m in moves_in]
 if pp_body:
     if has_data:
         nums = [pp_num("ยอด RP01", f"{raw_pallets:,.0f}", "#1f2b5c")]
@@ -1577,7 +1624,7 @@ if pp_body:
             nums.append(pp_num("เลื่อนเข้า", f"+{postpone_in:,.0f}", "#15803d", "#effaf3"))
         nums.append('<div style="flex:1;min-width:110px;background:#ffe066;border:3px solid #e8a800;border-radius:10px;'
                     'padding:1px 8px;text-align:center;box-shadow:0 0 12px rgba(232,168,0,.55)">'
-                    '<div style="font-size:15px;font-weight:800;color:#4a2c00">⭐ คงเหลือ (พาเลท)</div>'
+                    '<div style="font-size:15px;font-weight:800;color:#4a2c00">' + svg_icon("star") + ' คงเหลือ (พาเลท)</div>'
                     f'<div style="font-size:30px;font-weight:900;line-height:1.2;color:#0b1f66">{net_pallets:,.0f}</div></div>')
         pp_body.append('<div style="display:flex;flex-wrap:wrap;gap:8px;padding:8px 10px;border-top:1px solid #eef0f6">'
                        + "".join(nums) + "</div>")
@@ -1593,7 +1640,7 @@ if pp_body:
         '<div class="pp-card" role="alert" style="background:#fff;border:2px solid #c92a2a;border-radius:12px;overflow:hidden;'
         'margin:7px 0 14px">'
         '<div class="pp-head" style="background:#c92a2a;color:#fff;padding:5px 12px;font-size:15px;font-weight:800">'
-        '⚠️ งานเลื่อนส่ง</div>' + "".join(pp_body) + "</div>", unsafe_allow_html=True)
+        f'{svg_icon("alert")} งานเลื่อนส่ง</div>' + "".join(pp_body) + "</div>", unsafe_allow_html=True)
 
 # ------------- สรุปแบบกระชับ: พื้นที่จัดเก็บ / PMA TYP / Supplier พิเศษ -------------
 # Supplier special categories
@@ -1618,7 +1665,7 @@ def sum_card(title, badge, heads, widths, rows, color="blue", empty="ไม่�
             f'<div class="sc-body"><table><thead><tr>{th}</tr></thead><tbody>{body}</tbody></table></div></div>')
 
 area_card = sum_card(
-    f"📊 DCSBx / DCSB · {fmt_date(selected_date)}", f"รวม {num(total_pallets)} พาเลท",
+    f"{svg_icon('chart')} DCSBx / DCSB · {fmt_date(selected_date)}", f"รวม {num(total_pallets)} พาเลท",
     ["ประเภท", "Item", "Pallets", "PO", "%"], ["32%", "17%", "17%", "17%", "17%"],
     [[name, num(unique_item_count(f)), num(pallet_sum(f)), num(unique_po_count(f)), f"{share(f):.1f}%"]
      for name, f in (("DCSBx (ASRS_ITEM)", dcsbx_df), ("DCSB (Normal)", dcsb_df))])
@@ -1642,7 +1689,7 @@ if pma_col is not None:
                 for name, count, qty in pma_summary[["PMA TYP", "count", "pallets"]].itertuples(index=False)]
     pma_total = ["รวม", num(pma_count), num(pma_sum), "100%" if pma_sum else "0%"]
     pma_badge = f"{num(pma_count)} PMA · {num(len(pma_summary))} ประเภท"
-pma_card = sum_card("📦 Pallets ตาม PMA TYP", pma_badge, ["PMA TYP", "PMA", "Pallets", "%"],
+pma_card = sum_card(f"{svg_icon('box')} Pallets ตาม PMA TYP", pma_badge, ["PMA TYP", "PMA", "Pallets", "%"],
                     ["40%", "16%", "24%", "20%"], pma_rows, "cyan", pma_empty, pma_total)
 
 # STAMP / CARD / COINS
@@ -1670,7 +1717,7 @@ if vendor_id_col:
             html.escape(str(r["_PO"])), num(r["_PALLETS"]), num(r["_UOM"]), r["Status"]])
     if sp_rows:
         sp_badge = f'{num(len(sp_rows))} รายการ · {num(special["_PALLETS"].sum())} พาเลท'
-sp_card = sum_card("🏷️ STAMP · CARD · COINS", sp_badge, ["Vendor", "P/O", "Pallets", "UOM", "Status"],
+sp_card = sum_card(f"{svg_icon('tag')} STAMP · CARD · COINS", sp_badge, ["Vendor", "P/O", "Pallets", "UOM", "Status"],
                    ["42%", "21%", "12%", "11%", "14%"], sp_rows, "blue", sp_empty)
 
 st.markdown(
