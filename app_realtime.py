@@ -62,7 +62,7 @@ ICON_PATHS = {
 }
 
 def svg_icon(name, size=18):
-    return (f'<svg width="{size}" height="{size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" '
+    return (f'<svg width="{size}" height="{size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" '
             f'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.18em;flex:none">{ICON_PATHS[name]}</svg>')
 
 def icon_tile(name, c1, c2):
@@ -211,10 +211,10 @@ section[data-testid="stSidebar"] [data-testid="stDataFrame"] { background:#fff!i
 .kpi-note {font-size:12px;font-weight:700;color:#07843d;}
 .kpi.night { background:radial-gradient(circle at 15% 20%, rgba(129,140,248,.35), transparent 40%),radial-gradient(circle at 85% 80%, rgba(168,85,247,.35), transparent 45%),linear-gradient(135deg,#172554 0%,#312e81 50%,#581c87 100%); border:2px solid #818cf8; box-shadow:0 0 15px rgba(124,58,237,.45); }
 .kpi.night .kpi-label {color:#e0e7ff;}.kpi.night .kpi-value {color:#fff;text-shadow:0 0 12px #a78bfa;}.kpi.night .kpi-note {color:#c4b5fd;}
-.kpi.night .ic-tile {background:linear-gradient(145deg,#8b80ff,#6040c7) !important;box-shadow:0 5px 12px rgba(8,15,70,.35),inset 0 1px 0 rgba(255,255,255,.35);}
+.kpi.night .ic-tile {background:linear-gradient(145deg,#a59cff 0%,#7767e8 46%,#4b35aa 100%) !important;box-shadow:0 7px 16px rgba(53,38,150,.30),inset 0 1px 2px rgba(255,255,255,.42);}
 .kpi.morning { background:radial-gradient(circle at 15% 15%,rgba(255,255,255,.95),transparent 38%),radial-gradient(circle at 85% 85%,rgba(251,146,60,.25),transparent 45%),linear-gradient(135deg,#fff7ed 0%,#ffedd5 40%,#fed7aa 75%,#fef3c7 100%); border:2px solid #f59e0b; box-shadow:0 5px 15px rgba(245,158,11,.22),inset 0 1px 5px rgba(255,255,255,.9); }
 .kpi.morning .kpi-label,.kpi.morning .kpi-value {color:#9a3412;font-weight:900;}.kpi.morning .kpi-note {color:#c2410c;font-weight:800;}
-.kpi.morning .ic-tile {background:linear-gradient(145deg,#ffb347,#f97316) !important;box-shadow:0 5px 12px rgba(180,83,9,.25),inset 0 1px 0 rgba(255,255,255,.5);}
+.kpi.morning .ic-tile {background:linear-gradient(145deg,#ffd27a 0%,#ffad42 46%,#ee7417 100%) !important;box-shadow:0 7px 16px rgba(180,83,9,.24),inset 0 1px 2px rgba(255,255,255,.48);}
 .panel { background:#fff;border:1px solid #c6d0f1;border-radius:16px;box-shadow:0 6px 16px rgba(52,70,150,.16);overflow:hidden;margin:7px 0 14px; }
 .panel-head {padding:9px 15px;color:#fff;font-size:19px;font-weight:800;background:linear-gradient(90deg,#2d36c4,#5b6cff);}
 .panel-head.cyan {background:linear-gradient(90deg,#078acb,#08b5e9);}.panel-head.green {background:linear-gradient(90deg,#087b4c,#13b76e);}.panel-head.purple {background:linear-gradient(90deg,#6840bb,#a46de9);}
@@ -1457,8 +1457,10 @@ SPACING_CSS = """<style>
 [data-testid="stMain"] [data-testid="stHorizontalBlock"] { gap:12px; }
 [data-testid="stMain"] [data-testid="stElementContainer"]:has(> [data-testid="stMarkdown"] style:only-child) { display:none; }
 .hero { padding:20px 24px; margin-bottom:18px; }
-.ic-tile { display:flex; width:40px; height:40px; margin:0 auto 6px; border-radius:12px; align-items:center; justify-content:center; color:#fff; box-shadow:0 4px 10px rgba(30,45,110,.25), inset 0 1px 0 rgba(255,255,255,.4); }
-.kpi { box-sizing:border-box; height:172px; padding:12px 6px; display:flex; flex-direction:column; justify-content:center; gap:4px; margin-bottom:16px; }
+.ic-tile { display:flex; width:34px; height:34px; margin:0 auto 4px; border:0 !important; border-radius:50%; align-items:center; justify-content:center; color:#fff; box-shadow:0 6px 14px rgba(30,45,110,.20), inset 0 1px 2px rgba(255,255,255,.48); position:relative; overflow:hidden; }
+.ic-tile::after { content:""; position:absolute; inset:0; border-radius:inherit; background:linear-gradient(135deg,rgba(255,255,255,.30),transparent 48%,rgba(0,0,0,.12)); pointer-events:none; }
+.ic-tile svg { position:relative; z-index:1; filter:drop-shadow(0 1px 1px rgba(0,0,0,.16)); }
+.kpi { box-sizing:border-box; height:142px; min-height:0; padding:8px 5px; display:flex; flex-direction:column; justify-content:center; gap:2px; margin-bottom:8px; }
 .kpi-label, .kpi-note { line-height:1.4; }
 .pp-card { margin:4px 0 18px !important; }
 .pp-head { padding:8px 16px !important; }
