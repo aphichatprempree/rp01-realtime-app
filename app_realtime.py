@@ -603,6 +603,76 @@ def load_snapshot(date_value):
         return None
 
 
+# ------------------- STK: จำข้อมูลรายวัน + ไฮไลต์ข้อมูลใหม่ -------------------
+def init_stk_db():
+    with ENGINE.begin() as con:
+        # รายการ Item Code ที่ผู้ใช้วางไว้ ของแต่ละวัน/แต่ละหน้า (Break.1 / Break.2)
+        con.execute(text("""
+        CREATE TABLE IF NOT EXISTS stk_saved (
+            report_date TEXT NOT NULL,
+            mode_key TEXT NOT NULL,
+            input_text TEXT NOT NULL DEFAULT '',
+            updated_at TEXT NOT NULL,
+            PRIMARY KEY (report_date, mode_key)
+        )
+        """))
+        # แถวผลลัพธ์ที่เคยเห็นแล้ว: acked = 0 คือ "ข้อมูลใหม่" ที่ยังไม่กดรับทราบ
+        con.execute(text("""
+        CREATE TABLE IF NOT EXISTS stk_rows (
+            report_date TEXT NOT NULL,
+            mode_key TEXT NOT NULL,
+            row_key TEXT NOT NULL,
+            item_key TEXT NOT NULL,
+            acked INTEGER NOT NULL DEFAULT 1,
+            first_seen TEXT NOT NULL,
+            PRIMARY KEY (report_date, mode_key, row_key)
+        )
+        """))
+
+def stk_load_input(report_date, mode_key):
+    with ENGINE.connect() as con:
+        row = con.execute(text("SELECT input_text FROM stk_saved WHERE report_date=:d AND mode_key=:m"),
+                          {"d": str(report_date), "m": mode_key}).fetchone()
+    return row[0] if row else ""
+
+def stk_save_input(report_date, mode_key, value):
+    with ENGINE.begin() as con:
+        con.execute(text("""
+            INSERT INTO stk_saved(report_date,mode_key,input_text,updated_at) VALUES(:d,:m,:t,:u)
+            ON CONFLICT(report_date,mode_key) DO UPDATE SET
+              input_text=excluded.input_text, updated_at=excluded.updated_at
+        """), {"d": str(report_date), "m": mode_key, "t": value, "u": now_iso()})
+
+def stk_sync_rows(report_date, mode_key, rows):
+    """rows = [(row_key, item_key)]. คืนค่าชุด row_key ที่เป็นข้อมูลใหม่และยังไม่กดรับทราบ
+    แถวใหม่ของ Item ที่เคยติดตามไว้แล้ว = ใหม่ · Item ที่เพิ่งวางเข้ามาครั้งแรก = ถือเป็นข้อมูลตั้งต้น (ไม่ไฮไลต์)"""
+    d = str(report_date)
+    with ENGINE.begin() as con:
+        existing = con.execute(text("SELECT row_key,item_key,acked FROM stk_rows WHERE report_date=:d AND mode_key=:m"),
+                               {"d": d, "m": mode_key}).fetchall()
+        known_rows = {r[0] for r in existing}
+        known_items = {r[1] for r in existing}
+        for row_key, item_key in rows:
+            if row_key in known_rows:
+                continue
+            acked = 0 if item_key in known_items else 1
+            con.execute(text("""
+                INSERT INTO stk_rows(report_date,mode_key,row_key,item_key,acked,first_seen) VALUES(:d,:m,:r,:i,:a,:u)
+                ON CONFLICT(report_date,mode_key,row_key) DO NOTHING
+            """), {"d": d, "m": mode_key, "r": row_key, "i": item_key, "a": acked, "u": now_iso()})
+        pending = con.execute(text("SELECT row_key FROM stk_rows WHERE report_date=:d AND mode_key=:m AND acked=0"),
+                              {"d": d, "m": mode_key}).fetchall()
+        # ไฮไลต์เฉพาะตอนที่ข้อมูลใหม่เพิ่งเข้ามา แสดงครั้งนี้แล้วไม่ต้องค้างไว้
+        con.execute(text("UPDATE stk_rows SET acked=1 WHERE report_date=:d AND mode_key=:m AND acked=0"),
+                    {"d": d, "m": mode_key})
+    return {r[0] for r in pending}
+
+def stk_ack(report_date, mode_key):
+    with ENGINE.begin() as con:
+        con.execute(text("UPDATE stk_rows SET acked=1 WHERE report_date=:d AND mode_key=:m"),
+                    {"d": str(report_date), "m": mode_key})
+
+
 # ------------------- Login / User management -------------------
 # Default account: created only when the user table is empty.
 DEFAULT_USER = "DCSB"
@@ -1262,6 +1332,7 @@ try:
     init_postpone_po_db()
     init_auth_db()
     init_remember_db()
+    init_stk_db()
 except Exception as e:
     st.error(f"เชื่อมต่อฐานข้อมูลไม่สำเร็จ: {e}")
     st.stop()
@@ -1352,6 +1423,9 @@ if app_mode == "STK":
 .stk-miss span { background:#fff1f1; border:1px solid #f08a8a; color:#a51f29; border-radius:999px; padding:3px 12px; font-size:14px; font-weight:700; }
 .stk-empty { border:2px dashed #9aa9d8; border-radius:18px; padding:34px 18px; text-align:center; background:rgba(255,255,255,.65); color:#40508a; font-weight:700; font-size:17px; }
 .stk-empty .big { font-size:44px; line-height:1.2; color:#3037c4; }
+.stk-tbl tbody tr.new td { background:#fff3a8 !important; border-top:1px solid #e8a800; font-weight:800; }
+.stk-tbl tbody tr.new td:first-child { box-shadow:inset 6px 0 0 #e8a800; }
+.stk-newtag { display:inline-block; margin-left:8px; padding:0 9px; border-radius:999px; background:#e8590c; color:#fff; font-size:12px; font-weight:800; vertical-align:middle; }
 </style>
 """, unsafe_allow_html=True)
 
@@ -1374,7 +1448,7 @@ if app_mode == "STK":
     def stk_kpi(label, value, cls=""):
         return f'<div class="stk-kpi {cls}"><div class="l">{label}</div><div class="v">{value}</div></div>'
 
-    def render_stk_results(entries, stk_df, cols):
+    def render_stk_results(entries, stk_df, cols, stk_date, key_prefix):
         item_code_col, vendor_code_col, vendor_name_col_stk, po_col_stk = cols
         keys = stk_df[item_code_col].astype(str).str.strip().str.casefold()
         rows, found_items, missing = [], set(), []
@@ -1385,11 +1459,15 @@ if app_mode == "STK":
                 continue
             found_items.add(item_code.casefold())
             for _, r in matched.iterrows():
-                rows.append((item_code,
-                             str(r[vendor_code_col]) if vendor_code_col else "",
-                             str(r[vendor_name_col_stk]) if vendor_name_col_stk else "",
-                             str(r[po_col_stk]) if po_col_stk else "",
-                             line_qty))
+                vc = str(r[vendor_code_col]) if vendor_code_col else ""
+                vn = str(r[vendor_name_col_stk]) if vendor_name_col_stk else ""
+                po = str(r[po_col_stk]) if po_col_stk else ""
+                rows.append({"item": item_code, "vc": vc, "vn": vn, "po": po, "qty": line_qty,
+                             "key": f"{item_code.casefold()}|{vc}|{po}", "item_key": item_code.casefold()})
+        # ข้อมูลใหม่ = แถวที่เพิ่งเข้ามาใน RP01 ของ Item ที่ติดตามไว้ และยังไม่กดรับทราบ
+        new_keys = stk_sync_rows(stk_date, key_prefix, [(r["key"], r["item_key"]) for r in rows])
+        for r in rows:
+            r["new"] = r["key"] in new_keys
         total_qty = sum(q for c, q in entries if c.casefold() in found_items)
         st.markdown('<div class="stk-kpis">'
                     + stk_kpi("Item ที่ค้นหา", f"{len(entries):,}")
@@ -1399,9 +1477,11 @@ if app_mode == "STK":
                     + "</div>", unsafe_allow_html=True)
         if rows:
             body = "".join(
-                f'<tr><td><b>{html.escape(c)}</b></td><td>{html.escape(vc)}</td><td>{html.escape(vn)}</td>'
-                f'<td>{html.escape(po)}</td><td class="c"><span class="stk-qty">{q:,}</span></td></tr>'
-                for c, vc, vn, po, q in rows)
+                f'<tr class="{"new" if r["new"] else ""}"><td><b>{html.escape(r["item"])}</b>'
+                f'{"<span class=stk-newtag>ใหม่</span>" if r["new"] else ""}</td>'
+                f'<td>{html.escape(r["vc"])}</td><td>{html.escape(r["vn"])}</td>'
+                f'<td>{html.escape(r["po"])}</td><td class="c"><span class="stk-qty">{r["qty"]:,}</span></td></tr>'
+                for r in rows)
             st.markdown('<div class="stk-tbl-wrap"><table class="stk-tbl"><thead><tr>'
                         '<th>Item Code</th><th>Vendor Code</th><th>Vendor Name</th><th>PO</th><th style="text-align:center">จำนวน STK</th>'
                         f'</tr></thead><tbody>{body}</tbody></table></div>', unsafe_allow_html=True)
@@ -1417,16 +1497,26 @@ if app_mode == "STK":
             with st.container(border=True, key=f"{key_prefix}_panel"):
                 st.markdown(f'<div class="stk-card-title"><span class="ico">{svg_icon("filter", 20)}</span>{title}</div>'
                             f'<div class="stk-note">{html.escape(note)}</div>', unsafe_allow_html=True)
-                stk_date = st.selectbox("วันที่ RP01 16.00", saved_dates, format_func=fmt_date, key=f"{key_prefix}_date")
+                stk_date = st.selectbox("วันที่ RP01 16.00", saved_dates, index=len(saved_dates) - 1,
+                                        format_func=fmt_date, key=f"{key_prefix}_date")
+                # โหลดรายการที่ค้างไว้ของวันนั้นกลับมาทุกครั้งที่เปิด/เปลี่ยนวัน
+                widget_key = f"{key_prefix}_items" if multi else f"{key_prefix}_item_code"
+                saved_text = stk_load_input(stk_date, key_prefix)
+                if st.session_state.get(f"{key_prefix}_loaded_date") != str(stk_date):
+                    st.session_state[widget_key] = saved_text
+                    st.session_state[f"{key_prefix}_loaded_date"] = str(stk_date)
                 if multi:
                     stk_item_code = st.text_area(
                         "วาง Item Code และจำนวน STK ต่อบรรทัด",
                         placeholder="8851234567890    3\n8851234567891    5",
-                        height=180, key=f"{key_prefix}_items",
+                        height=180, key=widget_key,
                     )
                 else:
-                    stk_item_code = st.text_input("Item Code", placeholder="เช่น 8851234567890", key=f"{key_prefix}_item_code")
+                    stk_item_code = st.text_input("Item Code", placeholder="เช่น 8851234567890", key=widget_key)
                 stk_search = st.button("ค้นหา Item", type="primary", use_container_width=True, key=f"{key_prefix}_search")
+                if stk_item_code != saved_text:
+                    stk_save_input(stk_date, key_prefix, stk_item_code)
+                st.caption(f"บันทึกรายการของวันที่ {fmt_date(stk_date)} ไว้อัตโนมัติ · เปิดวันนี้ครั้งหน้าจะขึ้นมาให้เลย")
         with right:
             if not (stk_search or stk_item_code.strip()):
                 st.markdown(f'<div class="stk-empty"><div class="big">{svg_icon("list", 48)}</div>'
@@ -1463,7 +1553,8 @@ if app_mode == "STK":
             if not entries:
                 st.warning("ยังไม่มี Item Code ให้ค้นหา")
                 return
-            render_stk_results(entries, stk_df, (item_code_col, vendor_code_col, vendor_name_col_stk, po_col_stk))
+            render_stk_results(entries, stk_df, (item_code_col, vendor_code_col, vendor_name_col_stk, po_col_stk),
+                               stk_date, key_prefix)
 
     stk_break1, stk_break2 = st.tabs(["STK Break.1", "STK Break.2 (ASRS)"])
     with stk_break1:
