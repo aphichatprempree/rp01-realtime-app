@@ -312,17 +312,23 @@ def night_first_order(minutes):
 def read_rp01(file_bytes):
     xls = pd.ExcelFile(io.BytesIO(file_bytes))
     sheet = xls.sheet_names[0]
-    # Detect the real header row instead of assuming Excel row 4.
-    probe = pd.read_excel(io.BytesIO(file_bytes), sheet_name=sheet, header=None, nrows=12)
+    # RP01 files can have different title rows. Detect the row containing the
+    # actual table headings instead of assuming a fixed Excel row.
+    probe = pd.read_excel(io.BytesIO(file_bytes), sheet_name=sheet, header=None, nrows=20)
     header_row = 3
     for idx, row in probe.iterrows():
-        labels = {str(v).strip().casefold() for v in row.tolist() if pd.notna(v)}
-        if {"vendor", "vendor name"}.issubset(labels) or "p/o" in labels:
+        labels = {re.sub(r"[^a-z0-9ก-๙]+", "", str(v).strip().casefold())
+                  for v in row.tolist() if pd.notna(v)}
+        has_vendor = any("vendor" in label or "supplier" in label for label in labels)
+        has_item = any("item" in label for label in labels)
+        has_po = any(label in {"po", "p/o"} or "purchaseorder" in label for label in labels)
+        if has_vendor and has_item and has_po:
             header_row = int(idx)
             break
     data = pd.read_excel(io.BytesIO(file_bytes), sheet_name=sheet, header=header_row)
     data = data.dropna(how="all")
-    item = find_col(data, ["Item Code", "Item", "Item Name"], contains=["itemcode", "itemname", "item"])
+    item = find_col(data, ["Item Code", "Item", "Item Name", "ASRS_ITEM"],
+                    contains=["itemcode", "itemname", "asrsitem", "item"])
     if item:
         data = data[data[item].notna()].copy()
     return data
@@ -1462,34 +1468,35 @@ if app_mode == "STK":
     def stk_kpi(label, value, cls=""):
         return f'<div class="stk-kpi {cls}"><div class="l">{label}</div><div class="v">{value}</div></div>'
 
-    def stk_display_code(value):
-        """Keep Excel-like codes as text so leading zeroes are not lost."""
+    def stk_text_code(value):
         if pd.isna(value):
             return ""
-        text_value = str(value).strip()
-        if re.fullmatch(r"\d+\.0", text_value):
-            text_value = text_value[:-2]
-        return text_value
+        value = str(value).strip()
+        if re.fullmatch(r"\d+\.0", value):
+            return value[:-2]
+        return value
 
     def stk_match_code(value):
-        return stk_display_code(value).casefold()
+        return stk_text_code(value).casefold()
 
     def render_stk_results(entries, stk_df, cols, stk_date, key_prefix):
         item_code_col, vendor_code_col, vendor_name_col_stk, po_col_stk = cols
         keys = stk_df[item_code_col].map(stk_match_code)
         rows, found_items, missing = [], set(), []
         for item_code, line_qty in entries:
-            matched = stk_df[keys.eq(stk_match_code(item_code))]
+            item_key = stk_match_code(item_code)
+            matched = stk_df[keys.eq(item_key)]
             if matched.empty:
                 missing.append(item_code)
                 continue
-            found_items.add(stk_match_code(item_code))
+            found_items.add(item_key)
             for _, r in matched.iterrows():
-                vc = stk_display_code(r[vendor_code_col]) if vendor_code_col else ""
-                vn = stk_display_code(r[vendor_name_col_stk]) if vendor_name_col_stk else ""
-                po = stk_display_code(r[po_col_stk]) if po_col_stk else ""
-                rows.append({"item": item_code, "vc": vc, "vn": vn, "po": po, "qty": line_qty,
-                             "key": f"{item_code.casefold()}|{vc}|{po}", "item_key": item_code.casefold()})
+                vc = stk_text_code(r[vendor_code_col]) if vendor_code_col else ""
+                vn = stk_text_code(r[vendor_name_col_stk]) if vendor_name_col_stk else ""
+                po = stk_text_code(r[po_col_stk]) if po_col_stk else ""
+                item = stk_text_code(r[item_code_col])
+                rows.append({"item": item, "vc": vc, "vn": vn, "po": po, "qty": 1,
+                             "key": f"{item_key}|{vc}|{po}", "item_key": item_key})
         # ข้อมูลใหม่ = แถวที่เพิ่งเข้ามาใน RP01 ของ Item ที่ติดตามไว้ และยังไม่กดรับทราบ
         new_keys = stk_sync_rows(stk_date, key_prefix, [(r["key"], r["item_key"]) for r in rows])
         for r in rows:
@@ -1524,7 +1531,7 @@ if app_mode == "STK":
                 stk_item_code = st.text_area(
                     "วาง Item Code และจำนวน STK ต่อบรรทัด" if multi else "วาง Item Code",
                     placeholder=("8851234567890    3\n8851234567891    5" if multi
-                                 else "4002099 4007250 4008498\nหรือวางทีละบรรทัด"),
+                                 else "4002099 4007250 4008498\n4000845 4002568"),
                     height=180 if multi else 120, key=widget_key,
                 )
                 stk_search = st.button("ค้นหา Item", type="primary", use_container_width=True, key=f"{key_prefix}_search")
@@ -1563,7 +1570,7 @@ if app_mode == "STK":
                         continue
                     entries.append((parts[0], line_qty))
                 else:
-                    # รองรับการคัดลอกจาก Excel ทั้งแบบคั่นด้วยช่องว่างและขึ้นบรรทัดใหม่
+                    # Break.1 accepts many Item codes separated by spaces or new lines.
                     for item_token in re.split(r"\s+", line):
                         if item_token:
                             entries.append((item_token, 1))
