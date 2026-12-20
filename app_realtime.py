@@ -1256,11 +1256,18 @@ if app_mode == "STK":
         st.info("ยังไม่มีข้อมูล RP01 สำหรับค้นหา กรุณาเข้าโหมดประมาณการรับเพื่อนำเข้าไฟล์ก่อน")
         st.stop()
 
-    def render_stk_break(title, qty, key_prefix, note):
+    def render_stk_break(title, qty, key_prefix, note, multi=False):
         st.subheader(title)
         st.info(note)
         stk_date = st.selectbox("วันที่ RP01", saved_dates, key=f"{key_prefix}_date")
-        stk_item_code = st.text_input("Item Code", placeholder="เช่น 8851234567890", key=f"{key_prefix}_item_code")
+        if multi:
+            stk_item_code = st.text_area(
+                "วาง Item Code และจำนวน STK ต่อบรรทัด",
+                placeholder="8851234567890    3\n8851234567891    5",
+                height=120, key=f"{key_prefix}_items",
+            )
+        else:
+            stk_item_code = st.text_input("Item Code", placeholder="เช่น 8851234567890", key=f"{key_prefix}_item_code")
         stk_search = st.button("ค้นหา Item", type="primary", use_container_width=True, key=f"{key_prefix}_search")
         if not (stk_search or stk_item_code.strip()):
             return
@@ -1272,14 +1279,39 @@ if app_mode == "STK":
         if not item_code_col:
             st.error("ไม่พบคอลัมน์ Item Code / Item ในข้อมูล RP01")
             return
-        needle = stk_item_code.strip().casefold()
-        matched = stk_df[stk_df[item_code_col].astype(str).str.strip().str.casefold().eq(needle)].copy()
-        out = pd.DataFrame({
-            "Vendor Code": matched[vendor_code_col].astype(str) if vendor_code_col else "",
-            "Vendor Name": matched[vendor_name_col_stk].astype(str) if vendor_name_col_stk else "",
-            "PO": matched[po_col_stk].astype(str) if po_col_stk else "",
-            "จำนวน STK": qty,
-        })
+        entries = []
+        for raw_line in stk_item_code.splitlines():
+            line = raw_line.strip()
+            if not line:
+                continue
+            if multi:
+                # รองรับข้อมูลที่คัดลอกจาก Excel: Item Code + จำนวน STK คั่นด้วย Tab/ช่องว่าง
+                parts = [part.strip() for part in re.split(r"\s+", line, maxsplit=1)]
+                if len(parts) != 2 or not parts[0]:
+                    st.warning(f"ข้ามข้อมูลรูปแบบไม่ถูกต้อง: {line}")
+                    continue
+                try:
+                    line_qty = int(float(parts[1]))
+                except ValueError:
+                    st.warning(f"จำนวน STK ไม่ถูกต้อง: {line}")
+                    continue
+                entries.append((parts[0], line_qty))
+            else:
+                entries.append((line, qty))
+        result_frames = []
+        for item_code, line_qty in entries:
+            needle = item_code.casefold()
+            matched = stk_df[stk_df[item_code_col].astype(str).str.strip().str.casefold().eq(needle)].copy()
+            if matched.empty:
+                continue
+            result_frames.append(pd.DataFrame({
+                "Item Code": item_code,
+                "Vendor Code": matched[vendor_code_col].astype(str) if vendor_code_col else "",
+                "Vendor Name": matched[vendor_name_col_stk].astype(str) if vendor_name_col_stk else "",
+                "PO": matched[po_col_stk].astype(str) if po_col_stk else "",
+                "จำนวน STK": line_qty,
+            }))
+        out = pd.concat(result_frames, ignore_index=True) if result_frames else pd.DataFrame()
         if out.empty:
             st.warning("ไม่พบ Item Code ที่ตรงกันใน RP01")
         else:
@@ -1289,8 +1321,7 @@ if app_mode == "STK":
     with stk_break1:
         render_stk_break("STK Break.1", 1, "stk_break1", "จำนวนคงที่ = 1 STK")
     with stk_break2:
-        stk_break2_qty = st.number_input("จำนวน STK (ASRS)", min_value=1, step=1, value=1, key="stk_break2_qty")
-        render_stk_break("STK Break.2 (ASRS)", stk_break2_qty, "stk_break2", "กำหนดจำนวน STK ได้ตามจริง")
+        render_stk_break("STK Break.2 (ASRS)", 1, "stk_break2", "วางข้อมูลจาก Excel ได้โดยตรง: Item Code ตามด้วยจำนวน STK ต่อบรรทัด", multi=True)
     st.stop()
 
 # One-time migration: if an RP01 file exists from the old version but nothing is stored yet.
