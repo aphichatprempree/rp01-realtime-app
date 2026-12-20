@@ -1533,15 +1533,13 @@ if app_mode == "STK":
                        html.escape(str(r["item"])), num(r["qty"])] for r in rows]
         badge = f"{num(len(rows))} รายการ · STK {num(total_qty)}" if rows else ""
         st.markdown(
-            sum_card(f"{svg_icon('tag')} ผลการค้นหา STK · {fmt_date(stk_date)}", badge,
+            '<style>.stk-res .sc th:nth-child(2),.stk-res .sc td:nth-child(2){text-align:left !important}</style>'
+            '<div class="stk-res">' + sum_card(f"{svg_icon('tag')} ผลการค้นหา STK · {fmt_date(stk_date)}", badge,
                      ["Vendor", "Vendor Name", "P/O", "Item", "STK"],
                      ["13%", "33%", "20%", "20%", "14%"], table_rows, "cyan",
                      "ไม่พบ Item ที่ค้นหาใน RP01 ของวันที่เลือก",
-                     ["รวม", "", "", "", num(total_qty)]),
+                     ["รวม", "", "", "", num(total_qty)]) + '</div>',
             unsafe_allow_html=True)
-        if missing:
-            chips = "".join(f"<span>{html.escape(str(m))}</span>" for m in dict.fromkeys(missing))
-            st.markdown(f'<div class="stk-miss">ไม่พบ: {chips}</div>', unsafe_allow_html=True)
 
     def render_stk_break(title, qty, key_prefix, note, multi=False):
         left, right = st.columns([1, 1.7], gap="large")
