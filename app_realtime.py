@@ -1484,13 +1484,6 @@ if app_mode == "STK":
         new_keys = stk_sync_rows(stk_date, key_prefix, [(r["key"], r["item_key"]) for r in rows])
         for r in rows:
             r["new"] = r["key"] in new_keys
-        total_qty = sum(q for c, q in entries if c.casefold() in found_items)
-        st.markdown('<div class="stk-kpis">'
-                    + stk_kpi("Item ที่ค้นหา", f"{len(entries):,}")
-                    + stk_kpi("พบใน RP01", f"{len(found_items):,}", "ok")
-                    + stk_kpi("ไม่พบ", f"{len(missing):,}", "bad" if missing else "")
-                    + stk_kpi("จำนวน STK รวม", f"{total_qty:,}", "dark")
-                    + "</div>", unsafe_allow_html=True)
         if rows:
             result_table = pd.DataFrame([
                 {
@@ -1503,11 +1496,6 @@ if app_mode == "STK":
                 for r in rows
             ])
             st.dataframe(result_table, use_container_width=True, hide_index=True)
-        else:
-            st.warning("ไม่พบ Item Code ที่ตรงกันใน RP01")
-        if missing:
-            st.markdown('<div class="stk-miss">' + "".join(f"<span>{svg_icon('alert', 14)} {html.escape(m)}</span>" for m in missing) + "</div>",
-                        unsafe_allow_html=True)
 
     def render_stk_break(title, qty, key_prefix, note, multi=False):
         left, right = st.columns([1, 1.7], gap="large")
