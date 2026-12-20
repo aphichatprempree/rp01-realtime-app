@@ -714,6 +714,38 @@ def stk_sync_rows(report_date, mode_key, rows):
                     {"d": d, "m": mode_key})
     return {r[0] for r in pending}
 
+# ------------------- จำสถานะหน้าจอของแต่ละ User (โหมด / วันที่ที่เลือก) -------------------
+def init_ui_state_db():
+    with ENGINE.begin() as con:
+        con.execute(text("""
+        CREATE TABLE IF NOT EXISTS app_ui_state (
+            user_key TEXT NOT NULL,
+            state_key TEXT NOT NULL,
+            value TEXT NOT NULL DEFAULT '',
+            updated_at TEXT NOT NULL,
+            PRIMARY KEY (user_key, state_key)
+        )
+        """))
+
+def ui_load(user_key_value):
+    try:
+        with ENGINE.connect() as con:
+            rows = con.execute(text("SELECT state_key,value FROM app_ui_state WHERE user_key=:u"),
+                               {"u": user_key_value}).fetchall()
+        return {r[0]: r[1] for r in rows}
+    except Exception:
+        return {}
+
+def ui_save(user_key_value, state_key, value):
+    try:
+        with ENGINE.begin() as con:
+            con.execute(text("""
+                INSERT INTO app_ui_state(user_key,state_key,value,updated_at) VALUES(:u,:k,:v,:t)
+                ON CONFLICT(user_key,state_key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at
+            """), {"u": user_key_value, "k": state_key, "v": value, "t": now_iso()})
+    except Exception:
+        pass
+
 def stk_ack(report_date, mode_key):
     with ENGINE.begin() as con:
         con.execute(text("UPDATE stk_rows SET acked=1 WHERE report_date=:d AND mode_key=:m"),
@@ -1380,6 +1412,7 @@ try:
     init_auth_db()
     init_remember_db()
     init_stk_db()
+    init_ui_state_db()
 except Exception as e:
     st.error(f"เชื่อมต่อฐานข้อมูลไม่สำเร็จ: {e}")
     st.stop()
@@ -1387,11 +1420,41 @@ except Exception as e:
 current_user = require_login()
 st.markdown(DEPTH_CSS, unsafe_allow_html=True)
 
+# ค้างสถานะหน้าจอไว้เสมอ: โหมด, วันที่ที่เลือก ฯลฯ จะถูกจำใน DB แล้วโหลดกลับมาเมื่อรีเฟรช/เข้าใหม่
+_UI_USER = current_user["user_key"]
+if "_ui_loaded" not in st.session_state:
+    st.session_state["_ui_loaded"] = ui_load(_UI_USER)
+
+def ui_restore(key, convert=str, valid=None):
+    """ใส่ค่าที่จำไว้กลับเข้า widget (เฉพาะตอนเปิด session ใหม่ ก่อนสร้าง widget)"""
+    if key in st.session_state:
+        return
+    raw = st.session_state["_ui_loaded"].get(key)
+    if raw is None:
+        return
+    try:
+        value = convert(raw)
+        if valid is None or valid(value):
+            st.session_state[key] = value
+    except Exception:
+        pass
+
+def ui_persist(key):
+    """บันทึกค่าปัจจุบันของ widget ลง DB เมื่อมีการเปลี่ยน"""
+    value = st.session_state.get(key)
+    if value is None:
+        return
+    value = str(value)
+    if st.session_state["_ui_loaded"].get(key) != value:
+        st.session_state["_ui_loaded"][key] = value
+        ui_save(_UI_USER, key, value)
+
 # ------------------------- Main modes ----------------------
 # โหมด STK แยกจากหน้าประมาณการรับโดยสมบูรณ์ เพื่อไม่กระทบสูตรและตัวแปรของ RP01 เดิม
 with st.sidebar:
     st.markdown(APP_MODE_CARD_CSS, unsafe_allow_html=True)
     st.markdown(app_mode_icon_css(), unsafe_allow_html=True)
+    ui_restore("app_mode", valid=lambda v: v in ("ประมาณการรับ", "STK"))
     with st.container(key="app_mode_cards"):
         app_mode = st.radio(
             "โหมดการทำงาน",
@@ -1400,6 +1463,7 @@ with st.sidebar:
             horizontal=True,
             key="app_mode",
         )
+    ui_persist("app_mode")
 
 if app_mode == "STK":
     # ธีมเฉพาะหน้า STK (ไม่กระทบหน้าประมาณการรับ)
@@ -1547,8 +1611,10 @@ if app_mode == "STK":
             with st.container(border=True, key=f"{key_prefix}_panel"):
                 st.markdown(f'<div class="sc-head cyan stk-form-head"><span>{svg_icon("filter", 20)}{title}</span></div>'
                             f'<div class="stk-note">{html.escape(note)}</div>', unsafe_allow_html=True)
+                ui_restore(f"{key_prefix}_date", dt.date.fromisoformat, lambda v: v in saved_dates)
                 stk_date = st.selectbox("วันที่ RP01 16.00", saved_dates, index=len(saved_dates) - 1,
                                         format_func=fmt_date, key=f"{key_prefix}_date")
+                ui_persist(f"{key_prefix}_date")
                 # โหลดรายการที่ค้างไว้ของวันนั้นกลับมาทุกครั้งที่เปิด/เปลี่ยนวัน
                 widget_key = f"{key_prefix}_items" if multi else f"{key_prefix}_item_code"
                 saved_text = stk_load_input(stk_date, key_prefix)
@@ -1665,9 +1731,11 @@ with st.sidebar:
     # Expander contents run on every Streamlit rerun; data preparation stays available when collapsed.
     with menu[1]:
         saved_dates = list_snapshot_dates()
+        ui_restore("sel_date", dt.date.fromisoformat)
         if "sel_date" not in st.session_state:
             st.session_state["sel_date"] = saved_dates[-1] if saved_dates else dt.date.today()
         selected_date = st.date_input("เลือกวันที่", key="sel_date", format="DD/MM/YYYY")
+        ui_persist("sel_date")
         if selected_date is None:
             selected_date = saved_dates[-1] if saved_dates else dt.date.today()
 
