@@ -603,76 +603,6 @@ def load_snapshot(date_value):
         return None
 
 
-# ------------------- STK: จำข้อมูลรายวัน + ไฮไลต์ข้อมูลใหม่ -------------------
-def init_stk_db():
-    with ENGINE.begin() as con:
-        # รายการ Item Code ที่ผู้ใช้วางไว้ ของแต่ละวัน/แต่ละหน้า (Break.1 / Break.2)
-        con.execute(text("""
-        CREATE TABLE IF NOT EXISTS stk_saved (
-            report_date TEXT NOT NULL,
-            mode_key TEXT NOT NULL,
-            input_text TEXT NOT NULL DEFAULT '',
-            updated_at TEXT NOT NULL,
-            PRIMARY KEY (report_date, mode_key)
-        )
-        """))
-        # แถวผลลัพธ์ที่เคยเห็นแล้ว: acked = 0 คือ "ข้อมูลใหม่" ที่ยังไม่กดรับทราบ
-        con.execute(text("""
-        CREATE TABLE IF NOT EXISTS stk_rows (
-            report_date TEXT NOT NULL,
-            mode_key TEXT NOT NULL,
-            row_key TEXT NOT NULL,
-            item_key TEXT NOT NULL,
-            acked INTEGER NOT NULL DEFAULT 1,
-            first_seen TEXT NOT NULL,
-            PRIMARY KEY (report_date, mode_key, row_key)
-        )
-        """))
-
-def stk_load_input(report_date, mode_key):
-    with ENGINE.connect() as con:
-        row = con.execute(text("SELECT input_text FROM stk_saved WHERE report_date=:d AND mode_key=:m"),
-                          {"d": str(report_date), "m": mode_key}).fetchone()
-    return row[0] if row else ""
-
-def stk_save_input(report_date, mode_key, value):
-    with ENGINE.begin() as con:
-        con.execute(text("""
-            INSERT INTO stk_saved(report_date,mode_key,input_text,updated_at) VALUES(:d,:m,:t,:u)
-            ON CONFLICT(report_date,mode_key) DO UPDATE SET
-              input_text=excluded.input_text, updated_at=excluded.updated_at
-        """), {"d": str(report_date), "m": mode_key, "t": value, "u": now_iso()})
-
-def stk_sync_rows(report_date, mode_key, rows):
-    """rows = [(row_key, item_key)]. คืนค่าชุด row_key ที่เป็นข้อมูลใหม่และยังไม่กดรับทราบ
-    แถวใหม่ของ Item ที่เคยติดตามไว้แล้ว = ใหม่ · Item ที่เพิ่งวางเข้ามาครั้งแรก = ถือเป็นข้อมูลตั้งต้น (ไม่ไฮไลต์)"""
-    d = str(report_date)
-    with ENGINE.begin() as con:
-        existing = con.execute(text("SELECT row_key,item_key,acked FROM stk_rows WHERE report_date=:d AND mode_key=:m"),
-                               {"d": d, "m": mode_key}).fetchall()
-        known_rows = {r[0] for r in existing}
-        known_items = {r[1] for r in existing}
-        for row_key, item_key in rows:
-            if row_key in known_rows:
-                continue
-            acked = 0 if item_key in known_items else 1
-            con.execute(text("""
-                INSERT INTO stk_rows(report_date,mode_key,row_key,item_key,acked,first_seen) VALUES(:d,:m,:r,:i,:a,:u)
-                ON CONFLICT(report_date,mode_key,row_key) DO NOTHING
-            """), {"d": d, "m": mode_key, "r": row_key, "i": item_key, "a": acked, "u": now_iso()})
-        pending = con.execute(text("SELECT row_key FROM stk_rows WHERE report_date=:d AND mode_key=:m AND acked=0"),
-                              {"d": d, "m": mode_key}).fetchall()
-        # ไฮไลต์เฉพาะตอนที่ข้อมูลใหม่เพิ่งเข้ามา แสดงครั้งนี้แล้วไม่ต้องค้างไว้
-        con.execute(text("UPDATE stk_rows SET acked=1 WHERE report_date=:d AND mode_key=:m AND acked=0"),
-                    {"d": d, "m": mode_key})
-    return {r[0] for r in pending}
-
-def stk_ack(report_date, mode_key):
-    with ENGINE.begin() as con:
-        con.execute(text("UPDATE stk_rows SET acked=1 WHERE report_date=:d AND mode_key=:m"),
-                    {"d": str(report_date), "m": mode_key})
-
-
 # ------------------- Login / User management -------------------
 # Default account: created only when the user table is empty.
 DEFAULT_USER = "DCSB"
@@ -1159,68 +1089,6 @@ def tab_icon_css():
         rules.append(f'section[data-testid="stSidebar"] [role="tab"]:nth-of-type({i}) p {{ --ic:url("data:image/svg+xml;base64,{data}"); }}')
     return "<style>" + "".join(rules) + "</style>"
 
-# การ์ดใหญ่ของ "โหมดการทำงาน": ไล่สีดำ→น้ำเงิน มีขอบ แสงเงานูน กดแล้วยุบ + ไอคอนเหนือชื่อ
-APP_MODE_CARD_CSS = """<style>
-section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"] {
-  display:grid !important; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px !important; width:100%;
-  padding-bottom:8px;
-}
-section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"] label {
-  min-height:104px; margin:0 !important; padding:12px 6px !important; box-sizing:border-box;
-  display:flex !important; flex-direction:column; align-items:center; justify-content:center; gap:6px; text-align:center;
-  cursor:pointer; color:#1f2b5c;
-  background:linear-gradient(160deg,#ffffff 0%,#e4eafa 55%,#c3cff0 100%) !important;
-  border:2px solid #7f90c4 !important; border-radius:16px !important;
-  box-shadow:0 6px 0 #8697c6, 0 12px 20px rgba(52,70,150,.30),
-             inset 0 2px 0 rgba(255,255,255,.95), inset 0 -4px 8px rgba(52,70,150,.18);
-  transition:transform .12s ease, box-shadow .12s ease, border-color .12s ease;
-}
-section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"] label:hover {
-  transform:translateY(-2px); border-color:#4f5bff !important;
-}
-section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"] label:active {
-  transform:translateY(4px);
-  box-shadow:0 2px 0 #8697c6, inset 0 3px 8px rgba(40,55,120,.30);
-}
-section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"] label:has(input:checked) {
-  background:linear-gradient(160deg,#05071c 0%,#161b63 40%,#3037c4 75%,#5766ff 100%) !important;
-  border-color:#04061a !important; color:#fff;
-  box-shadow:0 6px 0 #0a0d3d, 0 14px 24px rgba(30,35,140,.55),
-             inset 0 2px 0 rgba(255,255,255,.30), inset 0 -5px 10px rgba(0,0,0,.45);
-}
-section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"] label:has(input:checked):active {
-  box-shadow:0 2px 0 #0a0d3d, inset 0 3px 8px rgba(0,0,0,.55);
-}
-/* ซ่อนวงกลม radio เดิม ให้เหลือแต่การ์ด */
-section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"] label > div:first-child, section[data-testid="stSidebar"] .st-key-app_mode_cards [data-baseweb="radio"] > div:first-child { display:none !important; }
-section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"] label p {
-  font-weight:800 !important; font-size:15px !important; margin:0 !important;
-  color:#1f2b5c !important; -webkit-text-fill-color:#1f2b5c !important;
-}
-section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"] label:has(input:checked) p,
-section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"] label:has(input:checked) * {
-  color:#fff !important; -webkit-text-fill-color:#fff !important;
-}
-/* ไอคอนเหนือชื่อ (ตามสีตัวอักษร) */
-section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"] label::before {
-  content:""; display:block; width:32px; height:32px; background:#1f2b5c;
-  -webkit-mask:var(--ic) center/contain no-repeat; mask:var(--ic) center/contain no-repeat;
-}
-section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"] label:has(input:checked)::before { background:#fff; }
-</style>"""
-
-def app_mode_icon_css():
-    """กำหนดไอคอนของการ์ดโหมดแต่ละใบ (ใบที่ 1 = ประมาณการรับ, ใบที่ 2 = STK)"""
-    rules = []
-    for i, name in enumerate(["truck", "box"], 1):
-        svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2" '
-               f'stroke-linecap="round" stroke-linejoin="round">{ICON_PATHS[name]}</svg>')
-        data = base64.b64encode(svg.encode()).decode()
-        base = 'section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"]'
-        decl = f'{{ --ic:url("data:image/svg+xml;base64,{data}"); }}'
-        rules.append(f'{base} > label:nth-of-type({i})::before, {base} > *:nth-child({i}) label::before {decl}')
-    return "<style>" + "".join(rules) + "</style>"
-
 def render_account_panel(me):
     """Sidebar: current user, logout, icon menu, and account management. Returns the menu tabs."""
     who, out = st.columns([3, 2])
@@ -1332,7 +1200,6 @@ try:
     init_postpone_po_db()
     init_auth_db()
     init_remember_db()
-    init_stk_db()
 except Exception as e:
     st.error(f"เชื่อมต่อฐานข้อมูลไม่สำเร็จ: {e}")
     st.stop()
@@ -1343,218 +1210,140 @@ st.markdown(DEPTH_CSS, unsafe_allow_html=True)
 # ------------------------- Main modes ----------------------
 # โหมด STK แยกจากหน้าประมาณการรับโดยสมบูรณ์ เพื่อไม่กระทบสูตรและตัวแปรของ RP01 เดิม
 with st.sidebar:
-    st.markdown(APP_MODE_CARD_CSS, unsafe_allow_html=True)
-    st.markdown(app_mode_icon_css(), unsafe_allow_html=True)
+    st.markdown("""
+    <style>
+    section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"] {
+      display:grid !important; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px !important;
+      width:100%;
+    }
+    section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"] > label {
+      min-height:76px; margin:0 !important; padding:12px 8px !important; box-sizing:border-box;
+      display:flex !important; align-items:center; justify-content:center; text-align:center;
+      background:linear-gradient(145deg,#ffffff,#edf2fb) !important;
+      border:1px solid #b9c7e6 !important; border-radius:16px !important;
+      box-shadow:0 7px 0 rgba(137,153,190,.35), 0 10px 18px rgba(52,70,150,.16), inset 0 1px 0 #fff;
+      transition:all .16s ease;
+    }
+    section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"] > label:hover {
+      transform:translateY(-2px); border-color:#6875e8 !important;
+      box-shadow:0 8px 16px rgba(52,70,150,.20), inset 0 1px 0 #fff;
+    }
+    section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"] > label:has(input:checked) {
+      background:linear-gradient(145deg,#4f5bff 0%,#3037c4 58%,#20268f 100%) !important;
+      border-color:#20268f !important; box-shadow:0 7px 0 rgba(24,29,116,.65), 0 12px 20px rgba(48,55,196,.38), inset 0 1px 0 rgba(255,255,255,.28);
+    }
+    section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"] > label:has(input:checked) * {
+      color:#fff !important; -webkit-text-fill-color:#fff !important;
+    }
+    section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"] > label p {
+      font-weight:800 !important; font-size:14px !important; margin:0 !important;
+    }
+    </style>
+    """, unsafe_allow_html=True)
     with st.container(key="app_mode_cards"):
         app_mode = st.radio(
             "โหมดการทำงาน",
             ["ประมาณการรับ", "STK"],
-            format_func={"ประมาณการรับ": "ประมาณการรับ", "STK": "STK"}.get,
+            format_func={"ประมาณการรับ": "▣  ประมาณการรับ", "STK": "▦  STK"}.get,
             horizontal=True,
             key="app_mode",
         )
 
 if app_mode == "STK":
-    # ธีมเฉพาะหน้า STK (ไม่กระทบหน้าประมาณการรับ)
+    st.markdown("## STK · ตรวจสอบกับ RP01 16.00")
+    st.caption("ใช้ข้อมูล RP01 16.00 จากหน้า ‘ประมาณการการรับ’ ชุดเดียวกัน แล้ววาง Item Code เพื่อค้นหารายการ")
     st.markdown("""
-<style>
-.stk-hero { background:linear-gradient(110deg,#05071c 0%,#161b63 38%,#3037c4 72%,#7b8cff 100%);
-  border:1px solid #1c2170; border-radius:20px; padding:22px 28px; color:#fff; margin-bottom:18px;
-  display:flex; align-items:center; justify-content:space-between; gap:18px; flex-wrap:wrap;
-  box-shadow:0 14px 30px rgba(30,35,140,.42), inset 0 2px 0 rgba(255,255,255,.22), inset 0 -5px 10px rgba(0,0,0,.30); }
-.stk-hero-title { font-size:clamp(22px,2.3vw,34px); font-weight:800; line-height:1.3; display:flex; align-items:center; gap:12px; }
-.stk-hero-title .ico { display:inline-flex; width:52px; height:52px; border-radius:15px; align-items:center; justify-content:center;
-  background:linear-gradient(145deg,#8b97ff,#4b55e8); box-shadow:0 6px 14px rgba(0,0,40,.40), inset 0 1px 2px rgba(255,255,255,.5); }
-.stk-hero-sub { font-size:14px; opacity:.88; margin-top:6px; }
-.stk-pills { display:flex; gap:10px; flex-wrap:wrap; }
-.stk-pill { background:rgba(255,255,255,.14); border:1px solid rgba(255,255,255,.34); border-radius:999px; padding:6px 16px;
-  font-size:14px; font-weight:700; white-space:nowrap; }
-/* แท็บ Break.1 / Break.2 เป็นปุ่มการ์ด */
-[data-testid="stMain"] [data-testid="stTabs"] [role="tablist"] { gap:10px; border:0 !important; padding:2px 2px 12px; }
-[data-testid="stMain"] [data-testid="stTabs"] [role="tab"] { height:auto !important; padding:12px 26px !important; border-radius:14px !important;
-  background:linear-gradient(160deg,#fff 0%,#e4eafa 100%) !important; border:2px solid #9aa9d8 !important;
-  box-shadow:0 4px 0 #8697c6, 0 8px 14px rgba(52,70,150,.20), inset 0 2px 0 #fff; }
-[data-testid="stMain"] [data-testid="stTabs"] [role="tab"] p { font-size:16px !important; font-weight:800 !important; color:#1f2b5c !important; }
-[data-testid="stMain"] [data-testid="stTabs"] [role="tab"][aria-selected="true"] {
-  background:linear-gradient(160deg,#05071c 0%,#161b63 45%,#3037c4 100%) !important; border-color:#04061a !important;
-  box-shadow:0 4px 0 #0a0d3d, 0 10px 18px rgba(30,35,140,.45), inset 0 2px 0 rgba(255,255,255,.28); }
-[data-testid="stMain"] [data-testid="stTabs"] [role="tab"][aria-selected="true"] p { color:#fff !important; }
-[data-testid="stMain"] [data-testid="stTabs"] [data-baseweb="tab-highlight"],
-[data-testid="stMain"] [data-testid="stTabs"] [data-baseweb="tab-border"] { display:none !important; }
-/* การ์ดฝั่งกรอกข้อมูล */
-[data-testid="stMain"] [class*="st-key-stk_break"][class*="_panel"] { background:linear-gradient(160deg,#fff 0%,#eef2ff 100%) !important;
-  border:1.5px solid #b2c0e6 !important; border-radius:18px !important; padding:6px 8px 10px !important;
-  box-shadow:0 2px 3px rgba(30,45,110,.14), 0 12px 24px rgba(52,70,150,.20), inset 0 2px 0 #fff !important; }
-.stk-card-title { display:flex; align-items:center; gap:10px; font-size:19px; font-weight:800; color:#1f2b5c; margin:4px 0 2px; }
-.stk-card-title .ico { display:inline-flex; width:36px; height:36px; border-radius:11px; color:#fff; align-items:center; justify-content:center;
-  background:linear-gradient(145deg,#6b7bff,#3a3de0); box-shadow:0 4px 10px rgba(58,61,224,.40), inset 0 1px 2px rgba(255,255,255,.5); }
-.stk-note { background:#eef2ff; border:1px dashed #8a9cdd; border-radius:12px; padding:8px 12px; font-size:14px; font-weight:600; color:#34457d; margin:6px 0 10px; }
-[data-testid="stMain"] [class*="st-key-stk_break"] [data-baseweb="input"],
-[data-testid="stMain"] [class*="st-key-stk_break"] [data-baseweb="base-input"],
-[data-testid="stMain"] [class*="st-key-stk_break"] [data-baseweb="select"] > div,
-[data-testid="stMain"] [class*="st-key-stk_break"] [data-baseweb="textarea"] { background:#f6f8fe !important; border:1px solid #aebde3 !important; border-radius:13px !important; }
-[data-testid="stMain"] [class*="st-key-stk_break"] textarea, [data-testid="stMain"] [class*="st-key-stk_break"] input { font-weight:600 !important; color:#1f2b5c !important; }
-[data-testid="stMain"] [class*="st-key-stk_break"] button[kind="primary"] { background:linear-gradient(160deg,#161b63 0%,#3037c4 70%,#5766ff 100%) !important;
-  border:1px solid #20268f !important; border-radius:14px !important; min-height:48px; font-size:16px !important;
-  box-shadow:0 5px 0 #0a0d3d, 0 10px 18px rgba(30,35,140,.40), inset 0 2px 0 rgba(255,255,255,.28) !important; }
-[data-testid="stMain"] [class*="st-key-stk_break"] button[kind="primary"] * { color:#fff !important; font-weight:800 !important; }
-/* การ์ดตัวเลขสรุป */
-.stk-kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; margin-bottom:14px; }
-.stk-kpi { border-radius:16px; padding:12px 14px; text-align:center; background:linear-gradient(160deg,#fff 0%,#e9eefc 100%);
-  border:1.5px solid #b2c0e6; box-shadow:0 2px 3px rgba(30,45,110,.14), 0 10px 20px rgba(52,70,150,.18), inset 0 2px 0 #fff; }
-.stk-kpi .l { font-size:13px; font-weight:700; color:#40508a; }
-.stk-kpi .v { font-size:clamp(26px,2.4vw,36px); font-weight:800; line-height:1.25; color:#071d4a; }
-.stk-kpi.ok { background:linear-gradient(160deg,#f4fff8 0%,#d4f7e2 100%); border-color:#3fb878; } .stk-kpi.ok .v { color:#0f7a43; }
-.stk-kpi.bad { background:linear-gradient(160deg,#fff7f7 0%,#ffdede 100%); border-color:#f08a8a; } .stk-kpi.bad .v { color:#c92a2a; }
-.stk-kpi.dark { background:linear-gradient(160deg,#05071c 0%,#161b63 50%,#3037c4 100%); border-color:#04061a; }
-.stk-kpi.dark .l { color:#c9d0ff; } .stk-kpi.dark .v { color:#fff; }
-/* ตารางผลลัพธ์ */
-.stk-tbl-wrap { border:1.5px solid #b2c0e6; border-radius:16px; overflow:auto; max-height:520px; background:#fff;
-  box-shadow:0 2px 3px rgba(30,45,110,.14), 0 12px 24px rgba(52,70,150,.18); }
-.stk-tbl { width:100%; border-collapse:collapse; font-size:16px; color:#10234b; }
-.stk-tbl th { position:sticky; top:0; z-index:1; background:linear-gradient(180deg,#2d36c4,#4b5bff); color:#fff; font-weight:800;
-  padding:11px 12px; text-align:left; white-space:nowrap; }
-.stk-tbl td { padding:9px 12px; border-top:1px solid #e8ecf7; font-weight:600; }
-.stk-tbl tbody tr:nth-child(even) td { background:#f6f8ff; }
-.stk-tbl tbody tr:hover td { background:#e6ebff; }
-.stk-tbl td.c { text-align:center; }
-.stk-qty { display:inline-block; min-width:42px; padding:2px 12px; border-radius:999px; background:linear-gradient(160deg,#161b63,#3037c4); color:#fff; font-weight:800; text-align:center; }
-.stk-miss { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
-.stk-miss span { background:#fff1f1; border:1px solid #f08a8a; color:#a51f29; border-radius:999px; padding:3px 12px; font-size:14px; font-weight:700; }
-.stk-empty { border:2px dashed #9aa9d8; border-radius:18px; padding:34px 18px; text-align:center; background:rgba(255,255,255,.65); color:#40508a; font-weight:700; font-size:17px; }
-.stk-empty .big { font-size:44px; line-height:1.2; color:#3037c4; }
-.stk-tbl tbody tr.new td { background:#fff3a8 !important; border-top:1px solid #e8a800; font-weight:800; }
-.stk-tbl tbody tr.new td:first-child { box-shadow:inset 6px 0 0 #e8a800; }
-.stk-newtag { display:inline-block; margin-left:8px; padding:0 9px; border-radius:999px; background:#e8590c; color:#fff; font-size:12px; font-weight:800; vertical-align:middle; }
-</style>
-""", unsafe_allow_html=True)
-
+    <style>
+    .stk-label-card { max-width:560px; margin:12px 0; padding:14px 18px; background:linear-gradient(145deg,#ffffff,#f4f6ff);
+      border:1px solid #c7d0ee; border-radius:16px; box-shadow:0 7px 16px rgba(52,70,150,.14); }
+    .stk-label-title { padding-bottom:9px; margin-bottom:4px; border-bottom:2px solid #e1e6f7; color:#2437b8; font-size:17px; font-weight:800; }
+    .stk-label-row { display:flex; justify-content:space-between; gap:18px; padding:8px 0; border-bottom:1px solid #edf0f8; color:#64748b; font-size:14px; }
+    .stk-label-row strong { color:#172554; text-align:right; word-break:break-word; }
+    .stk-label-row.stk-qty { border-bottom:0; color:#2437b8; font-size:16px; }
+    .stk-label-row.stk-qty strong { color:#15803d; font-size:22px; }
+    </style>
+    """, unsafe_allow_html=True)
     saved_dates = list_snapshot_dates()
-    stk_pills = (f'<span class="stk-pill">{svg_icon("cal", 16)} มีข้อมูล {len(saved_dates):,} วัน</span>'
-                 f'<span class="stk-pill">ล่าสุด {fmt_date(saved_dates[-1])}</span>') if saved_dates else ""
-    st.markdown(f"""
-<div class="stk-hero">
-  <div>
-    <div class="stk-hero-title"><span class="ico">{svg_icon("box", 28)}</span>STK · ตรวจสอบกับ RP01 16.00</div>
-    <div class="stk-hero-sub">ใช้ข้อมูล RP01 16.00 ชุดเดียวกับหน้าประมาณการรับ · วาง Item Code เพื่อค้นหารายการ</div>
-  </div>
-  <div class="stk-pills">{stk_pills}</div>
-</div>
-""", unsafe_allow_html=True)
     if not saved_dates:
         st.info("ยังไม่มีข้อมูล RP01 16.00 สำหรับค้นหา กรุณาเข้าโหมดประมาณการรับเพื่อนำเข้าไฟล์ก่อน")
         st.stop()
 
-    def stk_kpi(label, value, cls=""):
-        return f'<div class="stk-kpi {cls}"><div class="l">{label}</div><div class="v">{value}</div></div>'
-
-    def render_stk_results(entries, stk_df, cols, stk_date, key_prefix):
-        item_code_col, vendor_code_col, vendor_name_col_stk, po_col_stk = cols
-        keys = stk_df[item_code_col].astype(str).str.strip().str.casefold()
-        rows, found_items, missing = [], set(), []
-        for item_code, line_qty in entries:
-            matched = stk_df[keys.eq(item_code.casefold())]
-            if matched.empty:
-                missing.append(item_code)
-                continue
-            found_items.add(item_code.casefold())
-            for _, r in matched.iterrows():
-                vc = str(r[vendor_code_col]) if vendor_code_col else ""
-                vn = str(r[vendor_name_col_stk]) if vendor_name_col_stk else ""
-                po = str(r[po_col_stk]) if po_col_stk else ""
-                rows.append({"item": item_code, "vc": vc, "vn": vn, "po": po, "qty": line_qty,
-                             "key": f"{item_code.casefold()}|{vc}|{po}", "item_key": item_code.casefold()})
-        # ข้อมูลใหม่ = แถวที่เพิ่งเข้ามาใน RP01 ของ Item ที่ติดตามไว้ และยังไม่กดรับทราบ
-        new_keys = stk_sync_rows(stk_date, key_prefix, [(r["key"], r["item_key"]) for r in rows])
-        for r in rows:
-            r["new"] = r["key"] in new_keys
-        total_qty = sum(q for c, q in entries if c.casefold() in found_items)
-        st.markdown('<div class="stk-kpis">'
-                    + stk_kpi("Item ที่ค้นหา", f"{len(entries):,}")
-                    + stk_kpi("พบใน RP01", f"{len(found_items):,}", "ok")
-                    + stk_kpi("ไม่พบ", f"{len(missing):,}", "bad" if missing else "")
-                    + stk_kpi("จำนวน STK รวม", f"{total_qty:,}", "dark")
-                    + "</div>", unsafe_allow_html=True)
-        if rows:
-            body = "".join(
-                f'<tr class="{"new" if r["new"] else ""}"><td><b>{html.escape(r["item"])}</b>'
-                f'{"<span class=stk-newtag>ใหม่</span>" if r["new"] else ""}</td>'
-                f'<td>{html.escape(r["vc"])}</td><td>{html.escape(r["vn"])}</td>'
-                f'<td>{html.escape(r["po"])}</td><td class="c"><span class="stk-qty">{r["qty"]:,}</span></td></tr>'
-                for r in rows)
-            st.markdown('<div class="stk-tbl-wrap"><table class="stk-tbl"><thead><tr>'
-                        '<th>Item Code</th><th>Vendor Code</th><th>Vendor Name</th><th>PO</th><th style="text-align:center">จำนวน STK</th>'
-                        f'</tr></thead><tbody>{body}</tbody></table></div>', unsafe_allow_html=True)
-        else:
-            st.warning("ไม่พบ Item Code ที่ตรงกันใน RP01")
-        if missing:
-            st.markdown('<div class="stk-miss">' + "".join(f"<span>{svg_icon('alert', 14)} {html.escape(m)}</span>" for m in missing) + "</div>",
-                        unsafe_allow_html=True)
-
     def render_stk_break(title, qty, key_prefix, note, multi=False):
-        left, right = st.columns([1, 1.7], gap="large")
-        with left:
-            with st.container(border=True, key=f"{key_prefix}_panel"):
-                st.markdown(f'<div class="stk-card-title"><span class="ico">{svg_icon("filter", 20)}</span>{title}</div>'
-                            f'<div class="stk-note">{html.escape(note)}</div>', unsafe_allow_html=True)
-                stk_date = st.selectbox("วันที่ RP01 16.00", saved_dates, index=len(saved_dates) - 1,
-                                        format_func=fmt_date, key=f"{key_prefix}_date")
-                # โหลดรายการที่ค้างไว้ของวันนั้นกลับมาทุกครั้งที่เปิด/เปลี่ยนวัน
-                widget_key = f"{key_prefix}_items" if multi else f"{key_prefix}_item_code"
-                saved_text = stk_load_input(stk_date, key_prefix)
-                if st.session_state.get(f"{key_prefix}_loaded_date") != str(stk_date):
-                    st.session_state[widget_key] = saved_text
-                    st.session_state[f"{key_prefix}_loaded_date"] = str(stk_date)
-                if multi:
-                    stk_item_code = st.text_area(
-                        "วาง Item Code และจำนวน STK ต่อบรรทัด",
-                        placeholder="8851234567890    3\n8851234567891    5",
-                        height=180, key=widget_key,
-                    )
-                else:
-                    stk_item_code = st.text_input("Item Code", placeholder="เช่น 8851234567890", key=widget_key)
-                stk_search = st.button("ค้นหา Item", type="primary", use_container_width=True, key=f"{key_prefix}_search")
-                if stk_item_code != saved_text:
-                    stk_save_input(stk_date, key_prefix, stk_item_code)
-                st.caption(f"บันทึกรายการของวันที่ {fmt_date(stk_date)} ไว้อัตโนมัติ · เปิดวันนี้ครั้งหน้าจะขึ้นมาให้เลย")
-        with right:
-            if not (stk_search or stk_item_code.strip()):
-                st.markdown(f'<div class="stk-empty"><div class="big">{svg_icon("list", 48)}</div>'
-                            'ผลการค้นหาจะแสดงที่นี่<br><span style="font-weight:500;font-size:14px">กรอก Item Code ทางซ้ายแล้วกด “ค้นหา Item”</span></div>',
-                            unsafe_allow_html=True)
-                return
-            stk_df = load_snapshot(stk_date)
-            item_code_col = find_col(stk_df, ["Item Code", "Item", "ASRS_ITEM", "Item Name"], contains=["itemcode", "itemname", "item"])
-            vendor_code_col = find_col(stk_df, ["Vendor", "Vendor ID", "Supplier", "Supplier ID"], contains=["vendor", "supplier"])
-            vendor_name_col_stk = find_col(stk_df, ["Vendor Name", "Supplier Name"], contains=["vendorname", "suppliername"])
-            po_col_stk = find_col(stk_df, ["P/O", "PO", "Purchase Order"], contains=["purchaseorder", "pono", "po"])
-            if not item_code_col:
-                st.error("ไม่พบคอลัมน์ Item Code / Item ในข้อมูล RP01")
-                return
-            entries = []
-            for raw_line in stk_item_code.splitlines():
-                line = raw_line.strip()
-                if not line:
+        st.subheader(title)
+        st.info(note)
+        stk_date = st.selectbox("วันที่ RP01 16.00", saved_dates, key=f"{key_prefix}_date")
+        if multi:
+            stk_item_code = st.text_area(
+                "วาง Item Code และจำนวน STK ต่อบรรทัด",
+                placeholder="8851234567890    3\n8851234567891    5",
+                height=120, key=f"{key_prefix}_items",
+            )
+        else:
+            stk_item_code = st.text_input("Item Code", placeholder="เช่น 8851234567890", key=f"{key_prefix}_item_code")
+        stk_search = st.button("ค้นหา Item", type="primary", use_container_width=True, key=f"{key_prefix}_search")
+        if not (stk_search or stk_item_code.strip()):
+            return
+        stk_df = load_snapshot(stk_date)
+        item_code_col = find_col(stk_df, ["Item Code", "Item", "ASRS_ITEM", "Item Name"], contains=["itemcode", "itemname", "item"])
+        vendor_code_col = find_col(stk_df, ["Vendor", "Vendor ID", "Supplier", "Supplier ID"], contains=["vendor", "supplier"])
+        vendor_name_col_stk = find_col(stk_df, ["Vendor Name", "Supplier Name"], contains=["vendorname", "suppliername"])
+        po_col_stk = find_col(stk_df, ["P/O", "PO", "Purchase Order"], contains=["purchaseorder", "pono", "po"])
+        if not item_code_col:
+            st.error("ไม่พบคอลัมน์ Item Code / Item ในข้อมูล RP01")
+            return
+        entries = []
+        for raw_line in stk_item_code.splitlines():
+            line = raw_line.strip()
+            if not line:
+                continue
+            if multi:
+                # รองรับข้อมูลที่คัดลอกจาก Excel: Item Code + จำนวน STK คั่นด้วย Tab/ช่องว่าง
+                parts = [part.strip() for part in re.split(r"\s+", line, maxsplit=1)]
+                if len(parts) != 2 or not parts[0]:
+                    st.warning(f"ข้ามข้อมูลรูปแบบไม่ถูกต้อง: {line}")
                     continue
-                if multi:
-                    # รองรับข้อมูลที่คัดลอกจาก Excel: Item Code + จำนวน STK คั่นด้วย Tab/ช่องว่าง
-                    parts = [part.strip() for part in re.split(r"\s+", line, maxsplit=1)]
-                    if len(parts) != 2 or not parts[0]:
-                        st.warning(f"ข้ามข้อมูลรูปแบบไม่ถูกต้อง: {line}")
-                        continue
-                    try:
-                        line_qty = int(float(parts[1]))
-                    except ValueError:
-                        st.warning(f"จำนวน STK ไม่ถูกต้อง: {line}")
-                        continue
-                    entries.append((parts[0], line_qty))
-                else:
-                    entries.append((line, qty))
-            if not entries:
-                st.warning("ยังไม่มี Item Code ให้ค้นหา")
-                return
-            render_stk_results(entries, stk_df, (item_code_col, vendor_code_col, vendor_name_col_stk, po_col_stk),
-                               stk_date, key_prefix)
+                try:
+                    line_qty = int(float(parts[1]))
+                except ValueError:
+                    st.warning(f"จำนวน STK ไม่ถูกต้อง: {line}")
+                    continue
+                entries.append((parts[0], line_qty))
+            else:
+                entries.append((line, qty))
+        result_frames = []
+        for item_code, line_qty in entries:
+            needle = item_code.casefold()
+            matched = stk_df[stk_df[item_code_col].astype(str).str.strip().str.casefold().eq(needle)].copy()
+            if matched.empty:
+                continue
+            result_frames.append(pd.DataFrame({
+                "Item Code": item_code,
+                "Vendor Code": matched[vendor_code_col].astype(str) if vendor_code_col else "",
+                "Vendor Name": matched[vendor_name_col_stk].astype(str) if vendor_name_col_stk else "",
+                "PO": matched[po_col_stk].astype(str) if po_col_stk else "",
+                "จำนวน STK": line_qty,
+            }))
+        out = pd.concat(result_frames, ignore_index=True) if result_frames else pd.DataFrame()
+        if out.empty:
+            st.warning("ไม่พบ Item Code ที่ตรงกันใน RP01")
+        else:
+            st.markdown("### รายละเอียดสำหรับ Print Label")
+            for row_no, row in out.iterrows():
+                item_label = html.escape(str(row.get("Item Code", "")))
+                vendor_id_label = html.escape(str(row.get("Vendor Code", "")))
+                vendor_name_label = html.escape(str(row.get("Vendor Name", "")))
+                po_label = html.escape(str(row.get("PO", "")))
+                qty_label = html.escape(str(row.get("จำนวน STK", "")))
+                st.markdown(
+                    f'''<div class="stk-label-card">
+                      <div class="stk-label-title">Item Code: {item_label}</div>
+                      <div class="stk-label-row"><span>Vendor ID</span><strong>{vendor_id_label}</strong></div>
+                      <div class="stk-label-row"><span>Vendor Name</span><strong>{vendor_name_label}</strong></div>
+                      <div class="stk-label-row"><span>PO</span><strong>{po_label}</strong></div>
+                      <div class="stk-label-row stk-qty"><span>จำนวน STK</span><strong>{qty_label}</strong></div>
+                    </div>''',
+                    unsafe_allow_html=True,
+                )
 
     stk_break1, stk_break2 = st.tabs(["STK Break.1", "STK Break.2 (ASRS)"])
     with stk_break1:
