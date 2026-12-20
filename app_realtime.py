@@ -1495,7 +1495,7 @@ if app_mode == "STK":
                 vn = stk_text_code(r[vendor_name_col_stk]) if vendor_name_col_stk else ""
                 po = stk_text_code(r[po_col_stk]) if po_col_stk else ""
                 item = stk_text_code(r[item_code_col])
-                rows.append({"item": item, "vc": vc, "vn": vn, "po": po, "qty": 1,
+                rows.append({"item": item, "vc": vc, "vn": vn, "po": po, "qty": line_qty,
                              "key": f"{item_key}|{vc}|{po}", "item_key": item_key})
         # ข้อมูลใหม่ = แถวที่เพิ่งเข้ามาใน RP01 ของ Item ที่ติดตามไว้ และยังไม่กดรับทราบ
         new_keys = stk_sync_rows(stk_date, key_prefix, [(r["key"], r["item_key"]) for r in rows])
@@ -1557,23 +1557,16 @@ if app_mode == "STK":
                 line = raw_line.strip()
                 if not line:
                     continue
-                if multi:
-                    # รองรับข้อมูลที่คัดลอกจาก Excel: Item Code + จำนวน STK คั่นด้วย Tab/ช่องว่าง
-                    parts = [part.strip() for part in re.split(r"\s+", line, maxsplit=1)]
-                    if len(parts) != 2 or not parts[0]:
-                        st.warning(f"ข้ามข้อมูลรูปแบบไม่ถูกต้อง: {line}")
-                        continue
-                    try:
-                        line_qty = int(float(parts[1]))
-                    except ValueError:
-                        st.warning(f"จำนวน STK ไม่ถูกต้อง: {line}")
-                        continue
-                    entries.append((parts[0], line_qty))
-                else:
-                    # Break.1 accepts many Item codes separated by spaces or new lines.
-                    for item_token in re.split(r"\s+", line):
-                        if item_token:
-                            entries.append((item_token, 1))
+                # Each Break accepts either Item or Item + STK quantity.
+                # A line containing several Items without a quantity uses STK = 1.
+                parts = re.split(r"\s+", line)
+                line_qty = 1
+                if len(parts) >= 2 and re.fullmatch(r"\d+(?:\.0+)?", parts[-1]):
+                    line_qty = int(float(parts[-1]))
+                    parts = parts[:-1]
+                for item_token in parts:
+                    if item_token:
+                        entries.append((item_token, line_qty))
             if not entries:
                 st.warning("ยังไม่มี Item Code ให้ค้นหา")
                 return
@@ -1582,9 +1575,9 @@ if app_mode == "STK":
 
     stk_break1, stk_break2 = st.tabs(["STK Break.1", "STK Break.2 (ASRS)"])
     with stk_break1:
-        render_stk_break("STK Break.1", 1, "stk_break1", "จำนวนคงที่ = 1 STK")
+        render_stk_break("STK Break.1", 1, "stk_break1", "วาง Item หรือ Item + จำนวน STK ต่อรายการ (ถ้าไม่ใส่จำนวน = 1)")
     with stk_break2:
-        render_stk_break("STK Break.2 (ASRS)", 1, "stk_break2", "วางข้อมูลจาก Excel ได้โดยตรง: Item Code ตามด้วยจำนวน STK ต่อบรรทัด", multi=True)
+        render_stk_break("STK Break.2 (ASRS)", 1, "stk_break2", "วาง Item หรือ Item + จำนวน STK ต่อรายการ (ถ้าไม่ใส่จำนวน = 1)", multi=True)
     st.stop()
 
 # One-time migration: if an RP01 file exists from the old version but nothing is stored yet.
