@@ -1207,6 +1207,61 @@ except Exception as e:
 current_user = require_login()
 st.markdown(DEPTH_CSS, unsafe_allow_html=True)
 
+# ------------------------- Main modes ----------------------
+# โหมด STK แยกจากหน้าประมาณการรับโดยสมบูรณ์ เพื่อไม่กระทบสูตรและตัวแปรของ RP01 เดิม
+with st.sidebar:
+    app_mode = st.radio(
+        "โหมดการทำงาน",
+        ["ประมาณการรับ", "STK"],
+        horizontal=True,
+        key="app_mode",
+    )
+
+if app_mode == "STK":
+    st.markdown("## STK · ตรวจสอบ Item กับ RP01 เวลา 16:00")
+    st.caption("เลือกหมวด STK แล้ววาง Item Code เพื่อค้นหารายการที่ตรงกันจาก RP01")
+    saved_dates = list_snapshot_dates()
+    if not saved_dates:
+        st.info("ยังไม่มีข้อมูล RP01 สำหรับค้นหา กรุณาเข้าโหมดประมาณการรับเพื่อนำเข้าไฟล์ก่อน")
+        st.stop()
+
+    def render_stk_break(title, qty, key_prefix, note):
+        st.subheader(title)
+        st.info(note)
+        stk_date = st.selectbox("วันที่ RP01", saved_dates, key=f"{key_prefix}_date")
+        stk_item_code = st.text_input("Item Code", placeholder="เช่น 8851234567890", key=f"{key_prefix}_item_code")
+        stk_search = st.button("ค้นหา Item", type="primary", use_container_width=True, key=f"{key_prefix}_search")
+        if not (stk_search or stk_item_code.strip()):
+            return
+        stk_df = load_snapshot(stk_date)
+        item_code_col = find_col(stk_df, ["Item Code", "Item", "ASRS_ITEM", "Item Name"], contains=["itemcode", "itemname", "item"])
+        vendor_code_col = find_col(stk_df, ["Vendor", "Vendor ID", "Supplier", "Supplier ID"], contains=["vendor", "supplier"])
+        vendor_name_col_stk = find_col(stk_df, ["Vendor Name", "Supplier Name"], contains=["vendorname", "suppliername"])
+        po_col_stk = find_col(stk_df, ["P/O", "PO", "Purchase Order"], contains=["purchaseorder", "pono", "po"])
+        if not item_code_col:
+            st.error("ไม่พบคอลัมน์ Item Code / Item ในข้อมูล RP01")
+            return
+        needle = stk_item_code.strip().casefold()
+        matched = stk_df[stk_df[item_code_col].astype(str).str.strip().str.casefold().eq(needle)].copy()
+        out = pd.DataFrame({
+            "Vendor Code": matched[vendor_code_col].astype(str) if vendor_code_col else "",
+            "Vendor Name": matched[vendor_name_col_stk].astype(str) if vendor_name_col_stk else "",
+            "PO": matched[po_col_stk].astype(str) if po_col_stk else "",
+            "จำนวน STK": qty,
+        })
+        if out.empty:
+            st.warning("ไม่พบ Item Code ที่ตรงกันใน RP01")
+        else:
+            st.dataframe(out, use_container_width=True, hide_index=True)
+
+    stk_break1, stk_break2 = st.tabs(["STK Break.1", "STK Break.2 (ASRS)"])
+    with stk_break1:
+        render_stk_break("STK Break.1", 1, "stk_break1", "จำนวนคงที่ = 1 STK")
+    with stk_break2:
+        stk_break2_qty = st.number_input("จำนวน STK (ASRS)", min_value=1, step=1, value=1, key="stk_break2_qty")
+        render_stk_break("STK Break.2 (ASRS)", stk_break2_qty, "stk_break2", "กำหนดจำนวน STK ได้ตามจริง")
+    st.stop()
+
 # One-time migration: if an RP01 file exists from the old version but nothing is stored yet.
 if not list_snapshot_dates() and os.path.exists(RP01_PATH):
     try:
