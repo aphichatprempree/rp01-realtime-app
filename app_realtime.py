@@ -1523,14 +1523,12 @@ if app_mode == "STK":
                 if st.session_state.get(f"{key_prefix}_loaded_date") != str(stk_date):
                     st.session_state[widget_key] = saved_text
                     st.session_state[f"{key_prefix}_loaded_date"] = str(stk_date)
-                if multi:
-                    stk_item_code = st.text_area(
-                        "วาง Item Code และจำนวน STK ต่อบรรทัด",
-                        placeholder="8851234567890    3\n8851234567891    5",
-                        height=180, key=widget_key,
-                    )
-                else:
-                    stk_item_code = st.text_input("Item Code", placeholder="เช่น 8851234567890", key=widget_key)
+                stk_item_code = st.text_area(
+                    "วาง Item Code และจำนวน STK ต่อบรรทัด" if multi else "วาง Item Code",
+                    placeholder=("8851234567890    3\n8851234567891    5" if multi
+                                 else "4002099 4007250 4008498\nหรือวางทีละบรรทัด"),
+                    height=180 if multi else 120, key=widget_key,
+                )
                 stk_search = st.button("ค้นหา Item", type="primary", use_container_width=True, key=f"{key_prefix}_search")
                 if stk_item_code != saved_text:
                     stk_save_input(stk_date, key_prefix, stk_item_code)
@@ -1567,7 +1565,10 @@ if app_mode == "STK":
                         continue
                     entries.append((parts[0], line_qty))
                 else:
-                    entries.append((line, qty))
+                    # รองรับการคัดลอกจาก Excel ทั้งแบบคั่นด้วยช่องว่างและขึ้นบรรทัดใหม่
+                    for item_token in re.split(r"\s+", line):
+                        if item_token:
+                            entries.append((item_token, 1))
             if not entries:
                 st.warning("ยังไม่มี Item Code ให้ค้นหา")
                 return
