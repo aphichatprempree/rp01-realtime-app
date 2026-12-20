@@ -1483,16 +1483,21 @@ if app_mode == "STK":
                     + stk_kpi("จำนวน STK รวม", f"{total_qty:,}", "dark")
                     + "</div>", unsafe_allow_html=True)
         if rows:
-            cards = "".join(
-                f'<div class="stk-label-card">'
-                f'<div class="stk-label-title">Item Code: {html.escape(r["item"])}'
-                f'{"<span class=stk-newtag>ใหม่</span>" if r["new"] else ""}</div>'
-                f'<div class="stk-label-row"><span>Vendor ID</span><strong>{html.escape(r["vc"])}</strong></div>'
-                f'<div class="stk-label-row"><span>Vendor Name</span><strong>{html.escape(r["vn"])}</strong></div>'
-                f'<div class="stk-label-row"><span>PO</span><strong>{html.escape(r["po"])}</strong></div>'
-                f'<div class="stk-label-row stk-qty"><span>จำนวน STK</span><strong>{r["qty"]:,}</strong></div>'
-                f'</div>' for r in rows)
-            st.markdown(f'<div class="stk-label-list">{cards}</div>', unsafe_allow_html=True)
+            body = "".join(
+                f'<tr class="{"new" if r["new"] else ""}">'
+                f'<td>{html.escape(r["vc"])}</td>'
+                f'<td>{html.escape(r["vn"])}</td>'
+                f'<td>{html.escape(r["po"])}</td>'
+                f'<td><b>{html.escape(r["item"])}</b>{"<span class=stk-newtag>ใหม่</span>" if r["new"] else ""}</td>'
+                f'<td class="c"><span class="stk-qty">{r["qty"]:,}</span></td></tr>'
+                for r in rows)
+            st.markdown(
+                '<div class="stk-tbl-wrap"><table class="stk-tbl"><thead><tr>'
+                '<th>Vendor</th><th>Vendor Name</th><th>P/O</th><th>Item</th>'
+                '<th style="text-align:center">STK</th>'
+                f'</tr></thead><tbody>{body}</tbody></table></div>',
+                unsafe_allow_html=True,
+            )
         else:
             st.warning("ไม่พบ Item Code ที่ตรงกันใน RP01")
         if missing:
