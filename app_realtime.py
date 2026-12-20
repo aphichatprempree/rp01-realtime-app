@@ -1481,11 +1481,24 @@ if app_mode == "STK":
 
     def render_stk_results(entries, stk_df, cols, stk_date, key_prefix):
         item_code_col, vendor_code_col, vendor_name_col_stk, po_col_stk = cols
-        keys = stk_df[item_code_col].map(stk_match_code)
+        # RP01 versions use different names for the item identifier. Search all
+        # available identifier columns so a valid Item is never missed because
+        # one RP01 export calls it Item Name and another calls it Item Code.
+        lookup_cols = []
+        for candidate in ["Item", "Item Code", "Item Name", "Item Bar Code", "Item Code Date", "ASRS_ITEM"]:
+            column = find_col(stk_df, [candidate])
+            if column and column not in lookup_cols:
+                lookup_cols.append(column)
+        if item_code_col and item_code_col not in lookup_cols:
+            lookup_cols.insert(0, item_code_col)
+        lookup_keys = {column: stk_df[column].map(stk_match_code) for column in lookup_cols}
         rows, found_items, missing = [], set(), []
         for item_code, line_qty in entries:
             item_key = stk_match_code(item_code)
-            matched = stk_df[keys.eq(item_key)]
+            match_mask = pd.Series(False, index=stk_df.index)
+            for column in lookup_cols:
+                match_mask = match_mask | lookup_keys[column].eq(item_key)
+            matched = stk_df.loc[match_mask]
             if matched.empty:
                 missing.append(item_code)
                 continue
@@ -1494,7 +1507,7 @@ if app_mode == "STK":
                 vc = stk_text_code(r[vendor_code_col]) if vendor_code_col else ""
                 vn = stk_text_code(r[vendor_name_col_stk]) if vendor_name_col_stk else ""
                 po = stk_text_code(r[po_col_stk]) if po_col_stk else ""
-                item = stk_text_code(r[item_code_col])
+                item = item_code
                 rows.append({"item": item, "vc": vc, "vn": vn, "po": po, "qty": line_qty,
                              "key": f"{item_key}|{vc}|{po}", "item_key": item_key})
         # ข้อมูลใหม่ = แถวที่เพิ่งเข้ามาใน RP01 ของ Item ที่ติดตามไว้ และยังไม่กดรับทราบ
