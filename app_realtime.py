@@ -312,10 +312,17 @@ def night_first_order(minutes):
 def read_rp01(file_bytes):
     xls = pd.ExcelFile(io.BytesIO(file_bytes))
     sheet = xls.sheet_names[0]
-    # RP01 template typically has its column headers on Excel row 4.
-    data = pd.read_excel(io.BytesIO(file_bytes), sheet_name=sheet, header=3)
+    # Detect the real header row instead of assuming Excel row 4.
+    probe = pd.read_excel(io.BytesIO(file_bytes), sheet_name=sheet, header=None, nrows=12)
+    header_row = 3
+    for idx, row in probe.iterrows():
+        labels = {str(v).strip().casefold() for v in row.tolist() if pd.notna(v)}
+        if {"vendor", "vendor name"}.issubset(labels) or "p/o" in labels:
+            header_row = int(idx)
+            break
+    data = pd.read_excel(io.BytesIO(file_bytes), sheet_name=sheet, header=header_row)
     data = data.dropna(how="all")
-    item = find_col(data, ["Item Name"], contains=["itemname"])
+    item = find_col(data, ["Item Code", "Item", "Item Name"], contains=["itemcode", "itemname", "item"])
     if item:
         data = data[data[item].notna()].copy()
     return data
