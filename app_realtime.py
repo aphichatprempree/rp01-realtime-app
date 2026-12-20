@@ -1464,16 +1464,19 @@ if app_mode == "STK":
             text_value = text_value[:-2]
         return text_value
 
+    def stk_match_code(value):
+        return stk_display_code(value).casefold()
+
     def render_stk_results(entries, stk_df, cols, stk_date, key_prefix):
         item_code_col, vendor_code_col, vendor_name_col_stk, po_col_stk = cols
-        keys = stk_df[item_code_col].astype(str).str.strip().str.casefold()
+        keys = stk_df[item_code_col].map(stk_match_code)
         rows, found_items, missing = [], set(), []
         for item_code, line_qty in entries:
-            matched = stk_df[keys.eq(item_code.casefold())]
+            matched = stk_df[keys.eq(stk_match_code(item_code))]
             if matched.empty:
                 missing.append(item_code)
                 continue
-            found_items.add(item_code.casefold())
+            found_items.add(stk_match_code(item_code))
             for _, r in matched.iterrows():
                 vc = stk_display_code(r[vendor_code_col]) if vendor_code_col else ""
                 vn = stk_display_code(r[vendor_name_col_stk]) if vendor_name_col_stk else ""
