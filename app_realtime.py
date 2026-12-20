@@ -1210,9 +1210,40 @@ st.markdown(DEPTH_CSS, unsafe_allow_html=True)
 # ------------------------- Main modes ----------------------
 # โหมด STK แยกจากหน้าประมาณการรับโดยสมบูรณ์ เพื่อไม่กระทบสูตรและตัวแปรของ RP01 เดิม
 with st.sidebar:
+    st.markdown("""
+    <style>
+    section[data-testid="stSidebar"] .st-key-app_mode [role="radiogroup"] {
+      display:grid !important; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px !important;
+      width:100%;
+    }
+    section[data-testid="stSidebar"] .st-key-app_mode [role="radiogroup"] > label {
+      min-height:58px; margin:0 !important; padding:10px 8px !important; box-sizing:border-box;
+      display:flex !important; align-items:center; justify-content:center; text-align:center;
+      background:linear-gradient(145deg,#ffffff,#eef2ff) !important;
+      border:1px solid #c8d1ef !important; border-radius:14px !important;
+      box-shadow:0 5px 12px rgba(52,70,150,.14), inset 0 1px 0 #fff;
+      transition:all .16s ease;
+    }
+    section[data-testid="stSidebar"] .st-key-app_mode [role="radiogroup"] > label:hover {
+      transform:translateY(-2px); border-color:#6875e8 !important;
+      box-shadow:0 8px 16px rgba(52,70,150,.20), inset 0 1px 0 #fff;
+    }
+    section[data-testid="stSidebar"] .st-key-app_mode [role="radiogroup"] > label:has(input:checked) {
+      background:linear-gradient(145deg,#4f5bff,#3037c4) !important;
+      border-color:#2830b7 !important; box-shadow:0 7px 15px rgba(48,55,196,.35), inset 0 1px 0 rgba(255,255,255,.28);
+    }
+    section[data-testid="stSidebar"] .st-key-app_mode [role="radiogroup"] > label:has(input:checked) * {
+      color:#fff !important; -webkit-text-fill-color:#fff !important;
+    }
+    section[data-testid="stSidebar"] .st-key-app_mode [role="radiogroup"] > label p {
+      font-weight:800 !important; font-size:14px !important; margin:0 !important;
+    }
+    </style>
+    """, unsafe_allow_html=True)
     app_mode = st.radio(
         "โหมดการทำงาน",
         ["ประมาณการรับ", "STK"],
+        format_func={"ประมาณการรับ": "▣  ประมาณการรับ", "STK": "▦  STK"}.get,
         horizontal=True,
         key="app_mode",
     )
