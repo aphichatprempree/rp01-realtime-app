@@ -1212,11 +1212,11 @@ st.markdown(DEPTH_CSS, unsafe_allow_html=True)
 with st.sidebar:
     st.markdown("""
     <style>
-    section[data-testid="stSidebar"] .st-key-app_mode [role="radiogroup"] {
+    section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"] {
       display:grid !important; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px !important;
       width:100%;
     }
-    section[data-testid="stSidebar"] .st-key-app_mode [role="radiogroup"] > label {
+    section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"] > label {
       min-height:76px; margin:0 !important; padding:12px 8px !important; box-sizing:border-box;
       display:flex !important; align-items:center; justify-content:center; text-align:center;
       background:linear-gradient(145deg,#ffffff,#edf2fb) !important;
@@ -1224,29 +1224,30 @@ with st.sidebar:
       box-shadow:0 7px 0 rgba(137,153,190,.35), 0 10px 18px rgba(52,70,150,.16), inset 0 1px 0 #fff;
       transition:all .16s ease;
     }
-    section[data-testid="stSidebar"] .st-key-app_mode [role="radiogroup"] > label:hover {
+    section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"] > label:hover {
       transform:translateY(-2px); border-color:#6875e8 !important;
       box-shadow:0 8px 16px rgba(52,70,150,.20), inset 0 1px 0 #fff;
     }
-    section[data-testid="stSidebar"] .st-key-app_mode [role="radiogroup"] > label:has(input:checked) {
+    section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"] > label:has(input:checked) {
       background:linear-gradient(145deg,#4f5bff 0%,#3037c4 58%,#20268f 100%) !important;
       border-color:#20268f !important; box-shadow:0 7px 0 rgba(24,29,116,.65), 0 12px 20px rgba(48,55,196,.38), inset 0 1px 0 rgba(255,255,255,.28);
     }
-    section[data-testid="stSidebar"] .st-key-app_mode [role="radiogroup"] > label:has(input:checked) * {
+    section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"] > label:has(input:checked) * {
       color:#fff !important; -webkit-text-fill-color:#fff !important;
     }
-    section[data-testid="stSidebar"] .st-key-app_mode [role="radiogroup"] > label p {
+    section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"] > label p {
       font-weight:800 !important; font-size:14px !important; margin:0 !important;
     }
     </style>
     """, unsafe_allow_html=True)
-    app_mode = st.radio(
-        "โหมดการทำงาน",
-        ["ประมาณการรับ", "STK"],
-        format_func={"ประมาณการรับ": "▣  ประมาณการรับ", "STK": "▦  STK"}.get,
-        horizontal=True,
-        key="app_mode",
-    )
+    with st.container(key="app_mode_cards"):
+        app_mode = st.radio(
+            "โหมดการทำงาน",
+            ["ประมาณการรับ", "STK"],
+            format_func={"ประมาณการรับ": "▣  ประมาณการรับ", "STK": "▦  STK"}.get,
+            horizontal=True,
+            key="app_mode",
+        )
 
 if app_mode == "STK":
     st.markdown("## STK · ตรวจสอบกับ RP01 16.00")
