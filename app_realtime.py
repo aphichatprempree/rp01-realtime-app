@@ -1483,21 +1483,17 @@ if app_mode == "STK":
                     + stk_kpi("จำนวน STK รวม", f"{total_qty:,}", "dark")
                     + "</div>", unsafe_allow_html=True)
         if rows:
-            body = "".join(
-                f'<tr class="{"new" if r["new"] else ""}">'
-                f'<td>{html.escape(r["vc"])}</td>'
-                f'<td>{html.escape(r["vn"])}</td>'
-                f'<td>{html.escape(r["po"])}</td>'
-                f'<td><b>{html.escape(r["item"])}</b>{"<span class=stk-newtag>ใหม่</span>" if r["new"] else ""}</td>'
-                f'<td class="c"><span class="stk-qty">{r["qty"]:,}</span></td></tr>'
-                for r in rows)
-            st.markdown(
-                '<div class="stk-tbl-wrap"><table class="stk-tbl"><thead><tr>'
-                '<th>Vendor</th><th>Vendor Name</th><th>P/O</th><th>Item</th>'
-                '<th style="text-align:center">STK</th>'
-                f'</tr></thead><tbody>{body}</tbody></table></div>',
-                unsafe_allow_html=True,
-            )
+            result_table = pd.DataFrame([
+                {
+                    "Vendor": r["vc"],
+                    "Vendor Name": r["vn"],
+                    "P/O": r["po"],
+                    "Item": r["item"],
+                    "STK": r["qty"],
+                }
+                for r in rows
+            ])
+            st.dataframe(result_table, use_container_width=True, hide_index=True)
         else:
             st.warning("ไม่พบ Item Code ที่ตรงกันใน RP01")
         if missing:
