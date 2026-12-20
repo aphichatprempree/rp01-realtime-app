@@ -1089,6 +1089,67 @@ def tab_icon_css():
         rules.append(f'section[data-testid="stSidebar"] [role="tab"]:nth-of-type({i}) p {{ --ic:url("data:image/svg+xml;base64,{data}"); }}')
     return "<style>" + "".join(rules) + "</style>"
 
+# การ์ดใหญ่ของ "โหมดการทำงาน": ไล่สีดำ→น้ำเงิน มีขอบ แสงเงานูน กดแล้วยุบ + ไอคอนเหนือชื่อ
+APP_MODE_CARD_CSS = """<style>
+section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"] {
+  display:grid !important; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px !important; width:100%;
+  padding-bottom:8px;
+}
+section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"] > label {
+  min-height:104px; margin:0 !important; padding:12px 6px !important; box-sizing:border-box;
+  display:flex !important; flex-direction:column; align-items:center; justify-content:center; gap:6px; text-align:center;
+  cursor:pointer; color:#1f2b5c;
+  background:linear-gradient(160deg,#ffffff 0%,#e4eafa 55%,#c3cff0 100%) !important;
+  border:2px solid #7f90c4 !important; border-radius:16px !important;
+  box-shadow:0 6px 0 #8697c6, 0 12px 20px rgba(52,70,150,.30),
+             inset 0 2px 0 rgba(255,255,255,.95), inset 0 -4px 8px rgba(52,70,150,.18);
+  transition:transform .12s ease, box-shadow .12s ease, border-color .12s ease;
+}
+section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"] > label:hover {
+  transform:translateY(-2px); border-color:#4f5bff !important;
+}
+section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"] > label:active {
+  transform:translateY(4px);
+  box-shadow:0 2px 0 #8697c6, inset 0 3px 8px rgba(40,55,120,.30);
+}
+section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"] > label:has(input:checked) {
+  background:linear-gradient(160deg,#05071c 0%,#161b63 40%,#3037c4 75%,#5766ff 100%) !important;
+  border-color:#04061a !important; color:#fff;
+  box-shadow:0 6px 0 #0a0d3d, 0 14px 24px rgba(30,35,140,.55),
+             inset 0 2px 0 rgba(255,255,255,.30), inset 0 -5px 10px rgba(0,0,0,.45);
+}
+section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"] > label:has(input:checked):active {
+  box-shadow:0 2px 0 #0a0d3d, inset 0 3px 8px rgba(0,0,0,.55);
+}
+/* ซ่อนวงกลม radio เดิม ให้เหลือแต่การ์ด */
+section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"] > label > div:first-child { display:none !important; }
+section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"] > label p {
+  font-weight:800 !important; font-size:15px !important; margin:0 !important;
+  color:#1f2b5c !important; -webkit-text-fill-color:#1f2b5c !important;
+}
+section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"] > label:has(input:checked) p,
+section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"] > label:has(input:checked) * {
+  color:#fff !important; -webkit-text-fill-color:#fff !important;
+}
+/* ไอคอนเหนือชื่อ (ตามสีตัวอักษร) */
+section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"] > label::before {
+  content:""; display:block; width:32px; height:32px; background:#1f2b5c;
+  -webkit-mask:var(--ic) center/contain no-repeat; mask:var(--ic) center/contain no-repeat;
+}
+section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"] > label:has(input:checked)::before { background:#fff; }
+</style>"""
+
+def app_mode_icon_css():
+    """กำหนดไอคอนของการ์ดโหมดแต่ละใบ (ใบที่ 1 = ประมาณการรับ, ใบที่ 2 = STK)"""
+    rules = []
+    for i, name in enumerate(["truck", "box"], 1):
+        svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2" '
+               f'stroke-linecap="round" stroke-linejoin="round">{ICON_PATHS[name]}</svg>')
+        data = base64.b64encode(svg.encode()).decode()
+        rules.append('section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"] > '
+                     f'label:nth-of-type({i})::before {{ --ic:url("data:image/svg+xml;base64,{data}"); }}')
+    return "<style>" + "".join(rules) + "</style>"
+
 def render_account_panel(me):
     """Sidebar: current user, logout, icon menu, and account management. Returns the menu tabs."""
     who, out = st.columns([3, 2])
@@ -1210,41 +1271,13 @@ st.markdown(DEPTH_CSS, unsafe_allow_html=True)
 # ------------------------- Main modes ----------------------
 # โหมด STK แยกจากหน้าประมาณการรับโดยสมบูรณ์ เพื่อไม่กระทบสูตรและตัวแปรของ RP01 เดิม
 with st.sidebar:
-    st.markdown("""
-    <style>
-    section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"] {
-      display:grid !important; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px !important;
-      width:100%;
-    }
-    section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"] > label {
-      min-height:76px; margin:0 !important; padding:12px 8px !important; box-sizing:border-box;
-      display:flex !important; align-items:center; justify-content:center; text-align:center;
-      background:linear-gradient(145deg,#ffffff,#edf2fb) !important;
-      border:1px solid #b9c7e6 !important; border-radius:16px !important;
-      box-shadow:0 7px 0 rgba(137,153,190,.35), 0 10px 18px rgba(52,70,150,.16), inset 0 1px 0 #fff;
-      transition:all .16s ease;
-    }
-    section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"] > label:hover {
-      transform:translateY(-2px); border-color:#6875e8 !important;
-      box-shadow:0 8px 16px rgba(52,70,150,.20), inset 0 1px 0 #fff;
-    }
-    section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"] > label:has(input:checked) {
-      background:linear-gradient(145deg,#4f5bff 0%,#3037c4 58%,#20268f 100%) !important;
-      border-color:#20268f !important; box-shadow:0 7px 0 rgba(24,29,116,.65), 0 12px 20px rgba(48,55,196,.38), inset 0 1px 0 rgba(255,255,255,.28);
-    }
-    section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"] > label:has(input:checked) * {
-      color:#fff !important; -webkit-text-fill-color:#fff !important;
-    }
-    section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"] > label p {
-      font-weight:800 !important; font-size:14px !important; margin:0 !important;
-    }
-    </style>
-    """, unsafe_allow_html=True)
+    st.markdown(APP_MODE_CARD_CSS, unsafe_allow_html=True)
+    st.markdown(app_mode_icon_css(), unsafe_allow_html=True)
     with st.container(key="app_mode_cards"):
         app_mode = st.radio(
             "โหมดการทำงาน",
             ["ประมาณการรับ", "STK"],
-            format_func={"ประมาณการรับ": "▣  ประมาณการรับ", "STK": "▦  STK"}.get,
+            format_func={"ประมาณการรับ": "ประมาณการรับ", "STK": "STK"}.get,
             horizontal=True,
             key="app_mode",
         )
