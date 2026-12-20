@@ -1217,11 +1217,11 @@ with st.sidebar:
       width:100%;
     }
     section[data-testid="stSidebar"] .st-key-app_mode [role="radiogroup"] > label {
-      min-height:58px; margin:0 !important; padding:10px 8px !important; box-sizing:border-box;
+      min-height:76px; margin:0 !important; padding:12px 8px !important; box-sizing:border-box;
       display:flex !important; align-items:center; justify-content:center; text-align:center;
-      background:linear-gradient(145deg,#ffffff,#eef2ff) !important;
-      border:1px solid #c8d1ef !important; border-radius:14px !important;
-      box-shadow:0 5px 12px rgba(52,70,150,.14), inset 0 1px 0 #fff;
+      background:linear-gradient(145deg,#ffffff,#edf2fb) !important;
+      border:1px solid #b9c7e6 !important; border-radius:16px !important;
+      box-shadow:0 7px 0 rgba(137,153,190,.35), 0 10px 18px rgba(52,70,150,.16), inset 0 1px 0 #fff;
       transition:all .16s ease;
     }
     section[data-testid="stSidebar"] .st-key-app_mode [role="radiogroup"] > label:hover {
@@ -1229,8 +1229,8 @@ with st.sidebar:
       box-shadow:0 8px 16px rgba(52,70,150,.20), inset 0 1px 0 #fff;
     }
     section[data-testid="stSidebar"] .st-key-app_mode [role="radiogroup"] > label:has(input:checked) {
-      background:linear-gradient(145deg,#4f5bff,#3037c4) !important;
-      border-color:#2830b7 !important; box-shadow:0 7px 15px rgba(48,55,196,.35), inset 0 1px 0 rgba(255,255,255,.28);
+      background:linear-gradient(145deg,#4f5bff 0%,#3037c4 58%,#20268f 100%) !important;
+      border-color:#20268f !important; box-shadow:0 7px 0 rgba(24,29,116,.65), 0 12px 20px rgba(48,55,196,.38), inset 0 1px 0 rgba(255,255,255,.28);
     }
     section[data-testid="stSidebar"] .st-key-app_mode [role="radiogroup"] > label:has(input:checked) * {
       color:#fff !important; -webkit-text-fill-color:#fff !important;
