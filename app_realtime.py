@@ -1455,6 +1455,15 @@ if app_mode == "STK":
     def stk_kpi(label, value, cls=""):
         return f'<div class="stk-kpi {cls}"><div class="l">{label}</div><div class="v">{value}</div></div>'
 
+    def stk_display_code(value):
+        """Keep Excel-like codes as text so leading zeroes are not lost."""
+        if pd.isna(value):
+            return ""
+        text_value = str(value).strip()
+        if re.fullmatch(r"\d+\.0", text_value):
+            text_value = text_value[:-2]
+        return text_value
+
     def render_stk_results(entries, stk_df, cols, stk_date, key_prefix):
         item_code_col, vendor_code_col, vendor_name_col_stk, po_col_stk = cols
         keys = stk_df[item_code_col].astype(str).str.strip().str.casefold()
@@ -1466,9 +1475,9 @@ if app_mode == "STK":
                 continue
             found_items.add(item_code.casefold())
             for _, r in matched.iterrows():
-                vc = str(r[vendor_code_col]) if vendor_code_col else ""
-                vn = str(r[vendor_name_col_stk]) if vendor_name_col_stk else ""
-                po = str(r[po_col_stk]) if po_col_stk else ""
+                vc = stk_display_code(r[vendor_code_col]) if vendor_code_col else ""
+                vn = stk_display_code(r[vendor_name_col_stk]) if vendor_name_col_stk else ""
+                po = stk_display_code(r[po_col_stk]) if po_col_stk else ""
                 rows.append({"item": item_code, "vc": vc, "vn": vn, "po": po, "qty": line_qty,
                              "key": f"{item_code.casefold()}|{vc}|{po}", "item_key": item_code.casefold()})
         # ข้อมูลใหม่ = แถวที่เพิ่งเข้ามาใน RP01 ของ Item ที่ติดตามไว้ และยังไม่กดรับทราบ
