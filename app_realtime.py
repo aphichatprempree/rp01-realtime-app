@@ -1249,17 +1249,17 @@ with st.sidebar:
     )
 
 if app_mode == "STK":
-    st.markdown("## STK · ตรวจสอบ Item กับ RP01 เวลา 16:00")
-    st.caption("เลือกหมวด STK แล้ววาง Item Code เพื่อค้นหารายการที่ตรงกันจาก RP01")
+    st.markdown("## STK · ตรวจสอบกับ RP01 16.00")
+    st.caption("ใช้ข้อมูล RP01 16.00 จากหน้า ‘ประมาณการการรับ’ ชุดเดียวกัน แล้ววาง Item Code เพื่อค้นหารายการ")
     saved_dates = list_snapshot_dates()
     if not saved_dates:
-        st.info("ยังไม่มีข้อมูล RP01 สำหรับค้นหา กรุณาเข้าโหมดประมาณการรับเพื่อนำเข้าไฟล์ก่อน")
+        st.info("ยังไม่มีข้อมูล RP01 16.00 สำหรับค้นหา กรุณาเข้าโหมดประมาณการรับเพื่อนำเข้าไฟล์ก่อน")
         st.stop()
 
     def render_stk_break(title, qty, key_prefix, note, multi=False):
         st.subheader(title)
         st.info(note)
-        stk_date = st.selectbox("วันที่ RP01", saved_dates, key=f"{key_prefix}_date")
+        stk_date = st.selectbox("วันที่ RP01 16.00", saved_dates, key=f"{key_prefix}_date")
         if multi:
             stk_item_code = st.text_area(
                 "วาง Item Code และจำนวน STK ต่อบรรทัด",
