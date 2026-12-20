@@ -1439,6 +1439,22 @@ def ui_restore(key, convert=str, valid=None):
     except Exception:
         pass
 
+# Streamlit ลบค่า widget ที่ไม่ได้ถูกวาดในรอบนั้น (เช่น ตอนอยู่โหมด STK) -> สำรองไว้แล้วใส่กลับตอนกลับมา
+KEEP_KEYS = ["status_filter", "use_time_filter", "time_start", "time_end",
+             "pp_in_qty", "pp_from_date", "pp_out_qty", "pp_to_date", "pp_note_text",
+             "lookup_postpone_po", "forecast_from_date_main", "forecast_to_date_main",
+             "forecast_original_main", "forecast_remaining_main", "postpone_po_check_text", "wt_shift"]
+
+def keep_widgets():
+    store = st.session_state.setdefault("_keep_store", {})
+    for k in KEEP_KEYS:
+        if k in st.session_state:
+            store[k] = st.session_state[k]
+        elif k in store and store[k] is not None:
+            st.session_state[k] = store[k]
+
+keep_widgets()
+
 def ui_persist(key):
     """บันทึกค่าปัจจุบันของ widget ลง DB เมื่อมีการเปลี่ยน"""
     value = st.session_state.get(key)
@@ -1618,7 +1634,8 @@ if app_mode == "STK":
                 # โหลดรายการที่ค้างไว้ของวันนั้นกลับมาทุกครั้งที่เปิด/เปลี่ยนวัน
                 widget_key = f"{key_prefix}_items" if multi else f"{key_prefix}_item_code"
                 saved_text = stk_load_input(stk_date, key_prefix)
-                if st.session_state.get(f"{key_prefix}_loaded_date") != str(stk_date):
+                if (widget_key not in st.session_state
+                        or st.session_state.get(f"{key_prefix}_loaded_date") != str(stk_date)):
                     st.session_state[widget_key] = saved_text
                     st.session_state[f"{key_prefix}_loaded_date"] = str(stk_date)
                 stk_item_code = st.text_area(
@@ -1752,16 +1769,18 @@ with st.sidebar:
     with menu[2]:
         status_filter = st.selectbox(
             "ประเภท Supplier", ["ทั้งหมด", "STAMP", "CARD", "COINS"],
-            help="เลือกดู Supplier ตามประเภท"
+            help="เลือกดู Supplier ตามประเภท", key="status_filter"
         )
-        use_time = st.checkbox("⏰ กรองตามช่วงเวลา", value=False)
+        use_time = st.checkbox("⏰ กรองตามช่วงเวลา", key="use_time_filter")
         start_time, end_time = dt.time(2, 0), dt.time(5, 0)
         if use_time:
+            st.session_state.setdefault("time_start", dt.time(2, 0))
+            st.session_state.setdefault("time_end", dt.time(5, 0))
             tc1, tc2 = st.columns(2)
             with tc1:
-                start_time = st.time_input("ตั้งแต่", value=dt.time(2, 0))
+                start_time = st.time_input("ตั้งแต่", key="time_start")
             with tc2:
-                end_time = st.time_input("ถึง", value=dt.time(5, 0))
+                end_time = st.time_input("ถึง", key="time_end")
             time_col = find_col(df, ["Window Time"], contains=["windowtime", "slot"])
             if df.empty:
                 st.caption("ไม่มีข้อมูลในวันที่เลือก")
@@ -1778,14 +1797,14 @@ with st.sidebar:
         with st.form("postpone_form", clear_on_submit=False):
             postpone_date = st.date_input("วันที่บันทึก", value=selected_date, format="DD/MM/YYYY")
             with st.container(border=True, key="pp_in"):
-                p_in = st.number_input("↓ เลื่อนเข้า (+)", min_value=0.0, step=1.0, value=0.0)
-                p_from = st.date_input("เลื่อนเข้ามาจากวันที่", value=None, format="DD/MM/YYYY",
+                p_in = st.number_input("↓ เลื่อนเข้า (+)", min_value=0.0, step=1.0, key="pp_in_qty")
+                p_from = st.date_input("เลื่อนเข้ามาจากวันที่", value=None, format="DD/MM/YYYY", key="pp_from_date",
                                        help="วันต้นทางจะถูกหักยอดให้อัตโนมัติ")
             with st.container(border=True, key="pp_out"):
-                p_out = st.number_input("↑ เลื่อนออก (-)", min_value=0.0, step=1.0, value=0.0)
-                p_to = st.date_input("เลื่อนออกไปวันที่", value=None, format="DD/MM/YYYY",
+                p_out = st.number_input("↑ เลื่อนออก (-)", min_value=0.0, step=1.0, key="pp_out_qty")
+                p_to = st.date_input("เลื่อนออกไปวันที่", value=None, format="DD/MM/YYYY", key="pp_to_date",
                                      help="วันปลายทางจะถูกบวกยอดให้อัตโนมัติ")
-            p_note = st.text_input("หมายเหตุ", placeholder="เช่น เลื่อนเข้า/เลื่อนออก")
+            p_note = st.text_input("หมายเหตุ", placeholder="เช่น เลื่อนเข้า/เลื่อนออก", key="pp_note_text")
             save_btn = st.form_submit_button("▣ บันทึกเก็บไว้", use_container_width=True)
         st.caption("กรอกฝั่งเดียวพอ อีกวันระบบบวก/หักให้เอง · บันทึกคู่วันเดิมซ้ำ = แก้ไขยอด")
         if save_btn:
