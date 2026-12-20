@@ -1685,13 +1685,13 @@ if app_mode == "STK":
             render_stk_results(entries, stk_df, (item_code_col, vendor_code_col, vendor_name_col_stk, po_col_stk),
                                stk_date, key_prefix)
 
-    stk_break1, stk_break2 = st.tabs(["STK Break.1", "STK Break.2 (ASRS)"])
+    stk_break1, stk_break2 = st.tabs(["STK Break Case.1", "STK Break Case.2 (ASRS)"])
     stk_note_text = ("วาง Item หรือ Item + จำนวน STK ต่อรายการ (ถ้าไม่ใส่จำนวน = 1) · "
                      "Item ที่ไม่ครบ 7 หลักจะเติม 0 ด้านหน้าให้อัตโนมัติ")
     with stk_break1:
-        render_stk_break("STK Break.1", 1, "stk_break1", stk_note_text)
+        render_stk_break("STK Break Case.1", 1, "stk_break1", stk_note_text)
     with stk_break2:
-        render_stk_break("STK Break.2 (ASRS)", 1, "stk_break2", stk_note_text, multi=True)
+        render_stk_break("STK Break Case.2 (ASRS)", 1, "stk_break2", stk_note_text, multi=True)
     st.stop()
 
 # One-time migration: if an RP01 file exists from the old version but nothing is stored yet.
