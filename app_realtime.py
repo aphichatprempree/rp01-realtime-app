@@ -1485,11 +1485,11 @@ if app_mode == "STK":
         return stk_pad_item(value).casefold()
 
     def stk_po_sort_key(po):
-        """เรียงเลข PO จากมากไปน้อย (PO ที่เป็นตัวเลขล้วนเทียบเป็นตัวเลข, PO ที่มีตัวอักษรอยู่ท้าย)"""
+        """เรียงเลข PO จากน้อยไปมากเสมอ (PO ที่เป็นตัวเลขล้วนเทียบเป็นตัวเลข, PO ที่มีตัวอักษรอยู่ท้าย)"""
         po = str(po).strip()
         if po.isascii() and po.isdigit():
-            return (1, int(po), po)
-        return (0, 0, po)
+            return (0, int(po), po)
+        return (1, 0, po)
 
     def render_stk_results(entries, stk_df, cols, stk_date, key_prefix):
         item_code_col, vendor_code_col, vendor_name_col_stk, po_col_stk = cols
@@ -1522,8 +1522,8 @@ if app_mode == "STK":
                 item = item_code
                 rows.append({"item": item, "vc": vc, "vn": vn, "po": po, "qty": line_qty,
                              "key": f"{item_key}|{vc}|{po}", "item_key": item_key})
-        # เรียงเลข PO จากมากไปน้อย (ลำดับเดิมของแถวที่ PO เท่ากันจะคงไว้)
-        rows.sort(key=lambda r: stk_po_sort_key(r["po"]), reverse=True)
+        # เรียงเลข PO จากน้อยไปมากเสมอ (ลำดับเดิมของแถวที่ PO เท่ากันจะคงไว้)
+        rows.sort(key=lambda r: stk_po_sort_key(r["po"]))
         # ข้อมูลใหม่ = แถวที่เพิ่งเข้ามาใน RP01 ของ Item ที่ติดตามไว้ และยังไม่กดรับทราบ
         new_keys = stk_sync_rows(stk_date, key_prefix, [(r["key"], r["item_key"]) for r in rows])
         for r in rows:
