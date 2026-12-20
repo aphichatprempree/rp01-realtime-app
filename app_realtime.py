@@ -580,6 +580,40 @@ def big_table(frame, max_height=None):
     )
 
 
+# ---------- การ์ดตารางสรุป (สไตล์เดียวกับ "Pallets ตาม PMA TYP") ใช้ร่วมกันทั้งหน้าประมาณการรับและ STK ----------
+SC_CSS = (
+    "<style>"
+    ".sc{background:#fff;border:1px solid #c6d0f1;border-radius:12px;overflow:hidden;box-shadow:0 4px 12px rgba(52,70,150,.12)}"
+    ".sc-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px;padding:7px 12px;"
+    "color:#fff;font-weight:800;font-size:16px;background:linear-gradient(90deg,#2d36c4,#5b6cff)}"
+    ".sc-head.cyan{background:linear-gradient(90deg,#078acb,#08b5e9)}"
+    ".sc-badge{background:#fff;color:#1f2b5c;border-radius:20px;padding:1px 12px;font-size:14px}"
+    ".sc-body{max-height:388px;overflow:auto}"
+    ".sc table{width:100%;margin:0;border-collapse:collapse;table-layout:fixed;font-size:17px;color:#10234b}"
+    ".sc th,.sc td{border:0;border-top:1px solid #e8ecf7;padding:4px 6px;text-align:center;overflow:hidden;text-overflow:ellipsis}"
+    ".sc th{position:sticky;top:0;background:#f0f3fa;font-weight:800}"
+    ".sc th:first-child,.sc td:first-child{text-align:left;padding-left:12px}"
+    ".sc small{display:block;font-size:14px;color:#475569;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}"
+    ".sc tr.sum td{font-weight:800;background:#eef2ff}"
+    ".sc-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(480px,100%),1fr));gap:12px;margin:12px 0;align-items:start}"
+    "</style>"
+)
+
+def num(value):
+    return f"{value:,.0f}"
+
+def sum_card(title, badge, heads, widths, rows, color="blue", empty="ไม่มีข้อมูล", total=None):
+    th = "".join(f'<th style="width:{w}">{h}</th>' for h, w in zip(heads, widths))
+    def tr(cells, cls=""):
+        return f'<tr class="{cls}">' + "".join(f"<td>{c}</td>" for c in cells) + "</tr>"
+    body = "".join(tr(r) for r in rows) or f'<tr><td colspan="{len(heads)}">{empty}</td></tr>'
+    if total and rows:
+        body += tr(total, "sum")
+    badge_html = f'<span class="sc-badge">{badge}</span>' if badge else ""
+    return (f'<div class="sc"><div class="sc-head {color}"><span>{title}</span>{badge_html}</div>'
+            f'<div class="sc-body"><table><thead><tr>{th}</tr></thead><tbody>{body}</tbody></table></div></div>')
+
+
 def save_rp01_snapshots(raw_df):
     """Split RP01 by Delivery Date and store every day in the database (re-import overwrites that day)."""
     delivery_col = find_col(raw_df, ["Delivery Date"], contains=["deliverydate"])
@@ -1394,60 +1428,27 @@ if app_mode == "STK":
 [data-testid="stMain"] [data-testid="stTabs"] [role="tab"][aria-selected="true"] p { color:#fff !important; }
 [data-testid="stMain"] [data-testid="stTabs"] [data-baseweb="tab-highlight"],
 [data-testid="stMain"] [data-testid="stTabs"] [data-baseweb="tab-border"] { display:none !important; }
-/* การ์ดฝั่งกรอกข้อมูล */
-[data-testid="stMain"] [class*="st-key-stk_break"][class*="_panel"] { background:linear-gradient(160deg,#fff 0%,#eef2ff 100%) !important;
-  border:1.5px solid #b2c0e6 !important; border-radius:18px !important; padding:6px 8px 10px !important;
-  box-shadow:0 2px 3px rgba(30,45,110,.14), 0 12px 24px rgba(52,70,150,.20), inset 0 2px 0 #fff !important; }
-.stk-card-title { display:flex; align-items:center; gap:10px; font-size:19px; font-weight:800; color:#1f2b5c; margin:4px 0 2px; }
-.stk-card-title .ico { display:inline-flex; width:36px; height:36px; border-radius:11px; color:#fff; align-items:center; justify-content:center;
-  background:linear-gradient(145deg,#6b7bff,#3a3de0); box-shadow:0 4px 10px rgba(58,61,224,.40), inset 0 1px 2px rgba(255,255,255,.5); }
+/* การ์ดฝั่งกรอกข้อมูล: สไตล์เดียวกับการ์ด "Pallets ตาม PMA TYP" (.sc) */
+[data-testid="stMain"] [class*="st-key-stk_break"][class*="_panel"] { background:#fff !important;
+  border:1px solid #c6d0f1 !important; border-radius:12px !important; padding:0 14px 12px !important; overflow:hidden;
+  box-shadow:0 4px 12px rgba(52,70,150,.12) !important; }
+.stk-form-head { margin:0 -14px 10px !important; border-radius:0 !important; }
+.stk-form-head svg { margin-right:6px; }
 .stk-note { background:#eef2ff; border:1px dashed #8a9cdd; border-radius:12px; padding:8px 12px; font-size:14px; font-weight:600; color:#34457d; margin:6px 0 10px; }
 [data-testid="stMain"] [class*="st-key-stk_break"] [data-baseweb="input"],
 [data-testid="stMain"] [class*="st-key-stk_break"] [data-baseweb="base-input"],
 [data-testid="stMain"] [class*="st-key-stk_break"] [data-baseweb="select"] > div,
 [data-testid="stMain"] [class*="st-key-stk_break"] [data-baseweb="textarea"] { background:#f6f8fe !important; border:1px solid #aebde3 !important; border-radius:13px !important; }
-[data-testid="stMain"] [class*="st-key-stk_break"] textarea, [data-testid="stMain"] [class*="st-key-stk_break"] input { font-weight:600 !important; color:#1f2b5c !important; }
-[data-testid="stMain"] [class*="st-key-stk_break"] button[kind="primary"] { background:linear-gradient(160deg,#161b63 0%,#3037c4 70%,#5766ff 100%) !important;
-  border:1px solid #20268f !important; border-radius:14px !important; min-height:48px; font-size:16px !important;
-  box-shadow:0 5px 0 #0a0d3d, 0 10px 18px rgba(30,35,140,.40), inset 0 2px 0 rgba(255,255,255,.28) !important; }
+[data-testid="stMain"] [class*="st-key-stk_break"] textarea, [data-testid="stMain"] [class*="st-key-stk_break"] input { font-weight:600 !important; font-size:17px !important; color:#1f2b5c !important; }
+[data-testid="stMain"] [class*="st-key-stk_break"] button[kind="primary"] { background:linear-gradient(135deg,#078acb,#08b5e9) !important;
+  border:1px solid #067aa8 !important; border-radius:12px !important; min-height:46px; font-size:16px !important; }
 [data-testid="stMain"] [class*="st-key-stk_break"] button[kind="primary"] * { color:#fff !important; font-weight:800 !important; }
-/* การ์ดตัวเลขสรุป */
-.stk-kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:12px; margin-bottom:14px; }
-.stk-kpi { border-radius:16px; padding:12px 14px; text-align:center; background:linear-gradient(160deg,#fff 0%,#e9eefc 100%);
-  border:1.5px solid #b2c0e6; box-shadow:0 2px 3px rgba(30,45,110,.14), 0 10px 20px rgba(52,70,150,.18), inset 0 2px 0 #fff; }
-.stk-kpi .l { font-size:13px; font-weight:700; color:#40508a; }
-.stk-kpi .v { font-size:clamp(26px,2.4vw,36px); font-weight:800; line-height:1.25; color:#071d4a; }
-.stk-kpi.ok { background:linear-gradient(160deg,#f4fff8 0%,#d4f7e2 100%); border-color:#3fb878; } .stk-kpi.ok .v { color:#0f7a43; }
-.stk-kpi.bad { background:linear-gradient(160deg,#fff7f7 0%,#ffdede 100%); border-color:#f08a8a; } .stk-kpi.bad .v { color:#c92a2a; }
-.stk-kpi.dark { background:linear-gradient(160deg,#05071c 0%,#161b63 50%,#3037c4 100%); border-color:#04061a; }
-.stk-kpi.dark .l { color:#c9d0ff; } .stk-kpi.dark .v { color:#fff; }
-/* ตารางผลลัพธ์ */
-.stk-tbl-wrap { border:1.5px solid #b2c0e6; border-radius:16px; overflow:auto; max-height:520px; background:#fff;
-  box-shadow:0 2px 3px rgba(30,45,110,.14), 0 12px 24px rgba(52,70,150,.18); }
-.stk-tbl { width:100%; border-collapse:collapse; font-size:16px; color:#10234b; }
-.stk-tbl th { position:sticky; top:0; z-index:1; background:linear-gradient(180deg,#2d36c4,#4b5bff); color:#fff; font-weight:800;
-  padding:11px 12px; text-align:left; white-space:nowrap; }
-.stk-tbl td { padding:9px 12px; border-top:1px solid #e8ecf7; font-weight:600; }
-.stk-tbl tbody tr:nth-child(even) td { background:#f6f8ff; }
-.stk-tbl tbody tr:hover td { background:#e6ebff; }
-.stk-tbl td.c { text-align:center; }
-.stk-qty { display:inline-block; min-width:42px; padding:2px 12px; border-radius:999px; background:linear-gradient(160deg,#161b63,#3037c4); color:#fff; font-weight:800; text-align:center; }
 .stk-miss { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
 .stk-miss span { background:#fff1f1; border:1px solid #f08a8a; color:#a51f29; border-radius:999px; padding:3px 12px; font-size:14px; font-weight:700; }
 .stk-empty { border:2px dashed #9aa9d8; border-radius:18px; padding:34px 18px; text-align:center; background:rgba(255,255,255,.65); color:#40508a; font-weight:700; font-size:17px; }
 .stk-empty .big { font-size:44px; line-height:1.2; color:#3037c4; }
-.stk-tbl tbody tr.new td { background:#fff3a8 !important; border-top:1px solid #e8a800; font-weight:800; }
-.stk-tbl tbody tr.new td:first-child { box-shadow:inset 6px 0 0 #e8a800; }
-.stk-newtag { display:inline-block; margin-left:8px; padding:0 9px; border-radius:999px; background:#e8590c; color:#fff; font-size:12px; font-weight:800; vertical-align:middle; }
-.stk-label-list { display:grid; gap:12px; }
-.stk-label-card { max-width:620px; padding:14px 18px; background:linear-gradient(145deg,#fff,#f3f6ff); border:1px solid #c7d0ee; border-radius:16px; box-shadow:0 7px 16px rgba(52,70,150,.14); }
-.stk-label-title { padding-bottom:9px; margin-bottom:4px; border-bottom:2px solid #e1e6f7; color:#2437b8; font-size:17px; font-weight:800; }
-.stk-label-row { display:flex; justify-content:space-between; gap:18px; padding:8px 0; border-bottom:1px solid #edf0f8; color:#64748b; font-size:14px; }
-.stk-label-row strong { color:#172554; text-align:right; word-break:break-word; }
-.stk-label-row.stk-qty { border-bottom:0; color:#2437b8; font-size:16px; }
-.stk-label-row.stk-qty strong { color:#15803d; font-size:22px; }
 </style>
-""", unsafe_allow_html=True)
+""" + SC_CSS, unsafe_allow_html=True)
 
     saved_dates = list_snapshot_dates()
     stk_pills = (f'<span class="stk-pill">{svg_icon("cal", 16)} มีข้อมูล {len(saved_dates):,} วัน</span>'
@@ -1465,9 +1466,6 @@ if app_mode == "STK":
         st.info("ยังไม่มีข้อมูล RP01 16.00 สำหรับค้นหา กรุณาเข้าโหมดประมาณการรับเพื่อนำเข้าไฟล์ก่อน")
         st.stop()
 
-    def stk_kpi(label, value, cls=""):
-        return f'<div class="stk-kpi {cls}"><div class="l">{label}</div><div class="v">{value}</div></div>'
-
     def stk_text_code(value):
         if pd.isna(value):
             return ""
@@ -1476,8 +1474,22 @@ if app_mode == "STK":
             return value[:-2]
         return value
 
+    def stk_pad_item(value):
+        """Item ที่เป็นตัวเลขล้วนแต่ไม่ครบ 7 หลัก (เช่น Excel ตัด 0 ด้านหน้าทิ้ง) ให้เติม 0 ด้านหน้าจนครบ 7 หลัก"""
+        code = stk_text_code(value)
+        if code.isascii() and code.isdigit() and len(code) < 7:
+            return code.zfill(7)
+        return code
+
     def stk_match_code(value):
-        return stk_text_code(value).casefold()
+        return stk_pad_item(value).casefold()
+
+    def stk_po_sort_key(po):
+        """เรียงเลข PO จากมากไปน้อย (PO ที่เป็นตัวเลขล้วนเทียบเป็นตัวเลข, PO ที่มีตัวอักษรอยู่ท้าย)"""
+        po = str(po).strip()
+        if po.isascii() and po.isdigit():
+            return (1, int(po), po)
+        return (0, 0, po)
 
     def render_stk_results(entries, stk_df, cols, stk_date, key_prefix):
         item_code_col, vendor_code_col, vendor_name_col_stk, po_col_stk = cols
@@ -1510,28 +1522,32 @@ if app_mode == "STK":
                 item = item_code
                 rows.append({"item": item, "vc": vc, "vn": vn, "po": po, "qty": line_qty,
                              "key": f"{item_key}|{vc}|{po}", "item_key": item_key})
+        # เรียงเลข PO จากมากไปน้อย (ลำดับเดิมของแถวที่ PO เท่ากันจะคงไว้)
+        rows.sort(key=lambda r: stk_po_sort_key(r["po"]), reverse=True)
         # ข้อมูลใหม่ = แถวที่เพิ่งเข้ามาใน RP01 ของ Item ที่ติดตามไว้ และยังไม่กดรับทราบ
         new_keys = stk_sync_rows(stk_date, key_prefix, [(r["key"], r["item_key"]) for r in rows])
         for r in rows:
             r["new"] = r["key"] in new_keys
-        if rows:
-            result_table = pd.DataFrame([
-                {
-                    "Vendor": r["vc"],
-                    "Vendor Name": r["vn"],
-                    "P/O": r["po"],
-                    "Item": r["item"],
-                    "STK": r["qty"],
-                }
-                for r in rows
-            ])
-            st.dataframe(result_table, use_container_width=True, hide_index=True)
+        total_qty = sum(r["qty"] for r in rows)
+        table_rows = [[html.escape(r["vc"]), html.escape(r["vn"]), html.escape(r["po"]),
+                       html.escape(str(r["item"])), num(r["qty"])] for r in rows]
+        badge = f"{num(len(rows))} รายการ · STK {num(total_qty)}" if rows else ""
+        st.markdown(
+            sum_card(f"{svg_icon('tag')} ผลการค้นหา STK · {fmt_date(stk_date)}", badge,
+                     ["Vendor", "Vendor Name", "P/O", "Item", "STK"],
+                     ["13%", "33%", "20%", "20%", "14%"], table_rows, "cyan",
+                     "ไม่พบ Item ที่ค้นหาใน RP01 ของวันที่เลือก",
+                     ["รวม", "", "", "", num(total_qty)]),
+            unsafe_allow_html=True)
+        if missing:
+            chips = "".join(f"<span>{html.escape(str(m))}</span>" for m in dict.fromkeys(missing))
+            st.markdown(f'<div class="stk-miss">ไม่พบ: {chips}</div>', unsafe_allow_html=True)
 
     def render_stk_break(title, qty, key_prefix, note, multi=False):
         left, right = st.columns([1, 1.7], gap="large")
         with left:
             with st.container(border=True, key=f"{key_prefix}_panel"):
-                st.markdown(f'<div class="stk-card-title"><span class="ico">{svg_icon("filter", 20)}</span>{title}</div>'
+                st.markdown(f'<div class="sc-head cyan stk-form-head"><span>{svg_icon("filter", 20)}{title}</span></div>'
                             f'<div class="stk-note">{html.escape(note)}</div>', unsafe_allow_html=True)
                 stk_date = st.selectbox("วันที่ RP01 16.00", saved_dates, index=len(saved_dates) - 1,
                                         format_func=fmt_date, key=f"{key_prefix}_date")
@@ -1570,16 +1586,18 @@ if app_mode == "STK":
                 line = raw_line.strip()
                 if not line:
                     continue
-                # Each Break accepts either Item or Item + STK quantity.
-                # A line containing several Items without a quantity uses STK = 1.
+                # แต่ละบรรทัดรับได้ 2 แบบ:
+                #   "Item จำนวน"  (2 ช่อง และช่องหลังเป็นตัวเลขไม่เกิน 4 หลัก) -> STK = จำนวนนั้น
+                #   "Item Item Item ..." (ไม่มีจำนวน) -> ทุก Item ใช้ STK = 1
+                # Item ที่เป็นตัวเลขไม่ครบ 7 หลักจะเติม 0 ด้านหน้าให้ครบ 7 หลัก
                 parts = re.split(r"\s+", line)
                 line_qty = 1
-                if len(parts) >= 2 and re.fullmatch(r"\d+(?:\.0+)?", parts[-1]):
+                if len(parts) == 2 and re.fullmatch(r"\d{1,4}(?:\.0+)?", parts[-1]):
                     line_qty = int(float(parts[-1]))
                     parts = parts[:-1]
                 for item_token in parts:
                     if item_token:
-                        entries.append((item_token, line_qty))
+                        entries.append((stk_pad_item(item_token), line_qty))
             if not entries:
                 st.warning("ยังไม่มี Item Code ให้ค้นหา")
                 return
@@ -1587,10 +1605,12 @@ if app_mode == "STK":
                                stk_date, key_prefix)
 
     stk_break1, stk_break2 = st.tabs(["STK Break.1", "STK Break.2 (ASRS)"])
+    stk_note_text = ("วาง Item หรือ Item + จำนวน STK ต่อรายการ (ถ้าไม่ใส่จำนวน = 1) · "
+                     "Item ที่ไม่ครบ 7 หลักจะเติม 0 ด้านหน้าให้อัตโนมัติ")
     with stk_break1:
-        render_stk_break("STK Break.1", 1, "stk_break1", "วาง Item หรือ Item + จำนวน STK ต่อรายการ (ถ้าไม่ใส่จำนวน = 1)")
+        render_stk_break("STK Break.1", 1, "stk_break1", stk_note_text)
     with stk_break2:
-        render_stk_break("STK Break.2 (ASRS)", 1, "stk_break2", "วาง Item หรือ Item + จำนวน STK ต่อรายการ (ถ้าไม่ใส่จำนวน = 1)", multi=True)
+        render_stk_break("STK Break.2 (ASRS)", 1, "stk_break2", stk_note_text, multi=True)
     st.stop()
 
 # One-time migration: if an RP01 file exists from the old version but nothing is stored yet.
@@ -2041,20 +2061,6 @@ card_vendors = {"592","3751","3924","12457","12790","12810","12922","12990","137
 "72204","72215","73204","73208","1101530","FS","73005","1102038","2052496","2053616",}
 coins_vendors = {"21265","21541","21653","21738","40334","40352","40678","41068",}
 
-def num(value):
-    return f"{value:,.0f}"
-
-def sum_card(title, badge, heads, widths, rows, color="blue", empty="ไม่มีข้อมูล", total=None):
-    th = "".join(f'<th style="width:{w}">{h}</th>' for h, w in zip(heads, widths))
-    def tr(cells, cls=""):
-        return f'<tr class="{cls}">' + "".join(f"<td>{c}</td>" for c in cells) + "</tr>"
-    body = "".join(tr(r) for r in rows) or f'<tr><td colspan="{len(heads)}">{empty}</td></tr>'
-    if total and rows:
-        body += tr(total, "sum")
-    badge_html = f'<span class="sc-badge">{badge}</span>' if badge else ""
-    return (f'<div class="sc"><div class="sc-head {color}"><span>{title}</span>{badge_html}</div>'
-            f'<div class="sc-body"><table><thead><tr>{th}</tr></thead><tbody>{body}</tbody></table></div></div>')
-
 area_card = sum_card(
     f"{svg_icon('chart')} DCSBx / DCSB · {fmt_date(selected_date)}", f"รวม {num(total_pallets)} พาเลท",
     ["ประเภท", "Item", "Pallets", "PO", "%"], ["32%", "17%", "17%", "17%", "17%"],
@@ -2111,24 +2117,7 @@ if vendor_id_col:
 sp_card = sum_card(f"{svg_icon('tag')} STAMP · CARD · COINS", sp_badge, ["Vendor", "P/O", "Pallets", "UOM", "Status"],
                    ["42%", "21%", "12%", "11%", "14%"], sp_rows, "blue", sp_empty)
 
-st.markdown(
-    "<style>"
-    ".sc{background:#fff;border:1px solid #c6d0f1;border-radius:12px;overflow:hidden;box-shadow:0 4px 12px rgba(52,70,150,.12)}"
-    ".sc-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px;padding:7px 12px;"
-    "color:#fff;font-weight:800;font-size:16px;background:linear-gradient(90deg,#2d36c4,#5b6cff)}"
-    ".sc-head.cyan{background:linear-gradient(90deg,#078acb,#08b5e9)}"
-    ".sc-badge{background:#fff;color:#1f2b5c;border-radius:20px;padding:1px 12px;font-size:14px}"
-    ".sc-body{max-height:388px;overflow:auto}"
-    ".sc table{width:100%;margin:0;border-collapse:collapse;table-layout:fixed;font-size:17px;color:#10234b}"
-    ".sc th,.sc td{border:0;border-top:1px solid #e8ecf7;padding:4px 6px;text-align:center;overflow:hidden;text-overflow:ellipsis}"
-    ".sc th{position:sticky;top:0;background:#f0f3fa;font-weight:800}"
-    ".sc th:first-child,.sc td:first-child{text-align:left;padding-left:12px}"
-    ".sc small{display:block;font-size:14px;color:#475569;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}"
-    ".sc tr.sum td{font-weight:800;background:#eef2ff}"
-    ".sc-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(480px,100%),1fr));gap:12px;margin:12px 0;align-items:start}"
-    "</style>"
-    f'{area_card}<div class="sc-two">{pma_card}{sp_card}</div>',
-    unsafe_allow_html=True)
+st.markdown(SC_CSS + f'{area_card}<div class="sc-two">{pma_card}{sp_card}</div>', unsafe_allow_html=True)
 st.markdown(SPACING_CSS, unsafe_allow_html=True)
 
 # Ti / Hi validation
