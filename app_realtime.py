@@ -1660,105 +1660,103 @@ if app_mode == "STK":
                      ["รวม", "", "", "", num(total_qty)]) + '</div>',
             unsafe_allow_html=True)
 
-    def render_stk_break(title, qty, key_prefix, note, multi=False):
-        left, right = st.columns([1, 1.7], gap="large")
-        with left:
-            with st.container(border=True, key=f"{key_prefix}_panel"):
-                st.markdown(f'<div class="sc-head cyan stk-form-head"><span>{svg_icon("filter", 20)}{title}</span></div>'
-                            f'<div class="stk-note">{html.escape(note)}</div>', unsafe_allow_html=True)
-                ui_restore(f"{key_prefix}_date", dt.date.fromisoformat, lambda v: v in saved_dates)
-                stk_date = st.selectbox("วันที่ RP01 16.00", saved_dates, index=len(saved_dates) - 1,
-                                        format_func=fmt_date, key=f"{key_prefix}_date")
-                ui_persist(f"{key_prefix}_date")
-                # ---- นำเข้าไฟล์ Excel เฉพาะ Break นี้: อ่าน Item (และจำนวน) จากไฟล์โดยตรง ----
-                where = ("Item = คอลัมน์ C · จำนวน = คอลัมน์ J · เริ่มบรรทัดที่ 6" if multi
-                         else "Item = คอลัมน์ B · เริ่มบรรทัดที่ 3 · จำนวน STK = 1")
-                st.markdown(f'<div class="stk-imp-title">{svg_icon("folder", 20)} นำเข้าไฟล์ Excel</div>'
-                            f'<div class="stk-imp-where">{html.escape(where)}</div>', unsafe_allow_html=True)
-                stk_upload = st.file_uploader(
-                    f"นำเข้าไฟล์ Excel · {title}", type=["xlsx", "xls", "xlsb"], key=f"{key_prefix}_upload",
-                    label_visibility="collapsed")
-                if stk_upload is not None:
-                    up_bytes = stk_upload.getvalue()
-                    up_sig = f"{hashlib.md5(up_bytes).hexdigest()}|{stk_date}"
-                    if st.session_state.get(f"{key_prefix}_sig") != up_sig:
-                        try:
-                            imported = stk_items_from_excel(up_bytes, multi, stk_upload.name)
-                            st.session_state[f"{key_prefix}_sig"] = up_sig
-                            if imported:
-                                stk_save_input(stk_date, key_prefix, "\n".join(
-                                    f"{it}    {q}" if multi else it for it, q in imported))
-                                st.session_state[f"{key_prefix}_import_msg"] = (
-                                    "ok", f"นำเข้าจากไฟล์ {len(imported):,} รายการ")
-                            else:
-                                st.session_state[f"{key_prefix}_import_msg"] = (
-                                    "warn", "ไม่พบ Item ในไฟล์ตามตำแหน่งที่กำหนด")
-                        except Exception as e:
-                            st.session_state[f"{key_prefix}_import_msg"] = ("err", f"นำเข้าไฟล์ไม่สำเร็จ: {e}")
-                else:
-                    # เอาไฟล์ออกจากช่อง = รายการที่นำเข้าแล้วยังอยู่ (เก็บในฐานข้อมูล) · ล้างสถานะเพื่อให้นำเข้าไฟล์เดิมซ้ำได้
-                    st.session_state.pop(f"{key_prefix}_sig", None)
-                    st.session_state.pop(f"{key_prefix}_import_msg", None)
-                kind, msg = st.session_state.get(f"{key_prefix}_import_msg", (None, ""))
-                if kind:
-                    {"ok": st.success, "warn": st.warning, "err": st.error}[kind](msg)
-                # รายการของวันที่เลือก (จากไฟล์ที่นำเข้าไว้ · เรียกกลับมาให้เองเมื่อเปิดวันนี้อีกครั้ง)
-                stk_item_code = stk_load_input(stk_date, key_prefix)
-                stk_count = sum(1 for ln in stk_item_code.splitlines() if ln.strip())
-                if stk_count:
-                    st.caption(f"มีรายการที่นำเข้าไว้ของวันที่ {fmt_date(stk_date)} · {stk_count:,} รายการ")
-                    if st.button("ล้างรายการของวันนี้", key=f"{key_prefix}_clear", use_container_width=True):
-                        stk_save_input(stk_date, key_prefix, "")
-                        st.rerun()
-                else:
-                    st.caption(f"ยังไม่มีรายการของวันที่ {fmt_date(stk_date)}")
-        with right:
-            if not stk_item_code.strip():
-                st.markdown(f'<div class="stk-empty"><div class="big">{svg_icon("list", 48)}</div>'
-                            'ผลการค้นหาจะแสดงที่นี่<br><span style="font-weight:500;font-size:14px">นำเข้าไฟล์ Excel ทางซ้าย ระบบจะค้นหาให้อัตโนมัติ</span></div>',
-                            unsafe_allow_html=True)
-                return
-            stk_df = load_snapshot(stk_date)
-            if stk_df is None:
-                st.error("ไม่พบข้อมูล RP01 ของวันที่เลือก")
-                return
-            item_code_col = find_col(stk_df, ["Item Code", "Item", "ASRS_ITEM", "Item Name"], contains=["itemcode", "itemname", "item"])
-            vendor_code_col = find_col(stk_df, ["Vendor", "Vendor ID", "Supplier", "Supplier ID"], contains=["vendor", "supplier"])
-            vendor_name_col_stk = find_col(stk_df, ["Vendor Name", "Supplier Name"], contains=["vendorname", "suppliername"])
-            po_col_stk = find_col(stk_df, ["P/O", "PO", "Purchase Order"], contains=["purchaseorder", "pono", "po"])
-            if not item_code_col:
-                st.error("ไม่พบคอลัมน์ Item Code / Item ในข้อมูล RP01")
-                return
-            entries = []
-            for raw_line in stk_item_code.splitlines():
-                line = raw_line.strip()
-                if not line:
-                    continue
-                # แต่ละบรรทัดรับได้ 2 แบบ:
-                #   "Item จำนวน"  (2 ช่อง และช่องหลังเป็นตัวเลขไม่เกิน 4 หลัก) -> STK = จำนวนนั้น
-                #   "Item Item Item ..." (ไม่มีจำนวน) -> ทุก Item ใช้ STK = 1
-                # Item ที่เป็นตัวเลขไม่ครบ 7 หลักจะเติม 0 ด้านหน้าให้ครบ 7 หลัก
-                parts = re.split(r"\s+", line)
-                line_qty = 1
-                if len(parts) == 2 and re.fullmatch(r"\d{1,6}(?:\.0+)?", parts[-1]):
-                    line_qty = int(float(parts[-1]))
-                    parts = parts[:-1]
-                for item_token in parts:
-                    if item_token:
-                        entries.append((stk_pad_item(item_token), line_qty))
-            if not entries:
-                st.warning("ยังไม่มี Item Code ให้ค้นหา")
-                return
-            render_stk_results(entries, stk_df, (item_code_col, vendor_code_col, vendor_name_col_stk, po_col_stk),
-                               stk_date, key_prefix)
+    def stk_controls(title, key_prefix, multi=False):
+        """ช่องนำเข้าไฟล์ของแต่ละ Break อยู่ที่แถบด้านข้าง · คืนค่า (วันที่, รายการที่นำเข้าไว้)"""
+        with st.expander(title, expanded=True):
+            ui_restore(f"{key_prefix}_date", dt.date.fromisoformat, lambda v: v in saved_dates)
+            stk_date = st.selectbox("วันที่ RP01 16.00", saved_dates, index=len(saved_dates) - 1,
+                                    format_func=fmt_date, key=f"{key_prefix}_date")
+            ui_persist(f"{key_prefix}_date")
+            where = ("Item = คอลัมน์ C · จำนวน = คอลัมน์ J · เริ่มบรรทัดที่ 6" if multi
+                     else "Item = คอลัมน์ B · เริ่มบรรทัดที่ 3 · STK = 1")
+            st.caption(where)
+            stk_upload = st.file_uploader(
+                f"นำเข้าไฟล์ Excel · {title}", type=["xlsx", "xls", "xlsb"], key=f"{key_prefix}_upload",
+                label_visibility="collapsed")
+            if stk_upload is not None:
+                up_bytes = stk_upload.getvalue()
+                up_sig = f"{hashlib.md5(up_bytes).hexdigest()}|{stk_date}"
+                if st.session_state.get(f"{key_prefix}_sig") != up_sig:
+                    try:
+                        imported = stk_items_from_excel(up_bytes, multi, stk_upload.name)
+                        st.session_state[f"{key_prefix}_sig"] = up_sig
+                        if imported:
+                            stk_save_input(stk_date, key_prefix, "\n".join(
+                                f"{it}    {q}" if multi else it for it, q in imported))
+                            st.session_state[f"{key_prefix}_import_msg"] = (
+                                "ok", f"นำเข้าจากไฟล์ {len(imported):,} รายการ")
+                        else:
+                            st.session_state[f"{key_prefix}_import_msg"] = (
+                                "warn", "ไม่พบ Item ในไฟล์ตามตำแหน่งที่กำหนด")
+                    except Exception as e:
+                        st.session_state[f"{key_prefix}_import_msg"] = ("err", f"นำเข้าไฟล์ไม่สำเร็จ: {e}")
+            else:
+                # เอาไฟล์ออกจากช่อง = รายการที่นำเข้าแล้วยังอยู่ (เก็บในฐานข้อมูล) · ล้างสถานะเพื่อให้นำเข้าไฟล์เดิมซ้ำได้
+                st.session_state.pop(f"{key_prefix}_sig", None)
+                st.session_state.pop(f"{key_prefix}_import_msg", None)
+            kind, msg = st.session_state.get(f"{key_prefix}_import_msg", (None, ""))
+            if kind:
+                {"ok": st.success, "warn": st.warning, "err": st.error}[kind](msg)
+            stk_item_code = stk_load_input(stk_date, key_prefix)
+            stk_count = sum(1 for ln in stk_item_code.splitlines() if ln.strip())
+            if stk_count:
+                st.caption(f"มีรายการของวันที่ {fmt_date(stk_date)} · {stk_count:,} รายการ")
+                if st.button("ล้างรายการของวันนี้", key=f"{key_prefix}_clear", use_container_width=True):
+                    stk_save_input(stk_date, key_prefix, "")
+                    st.rerun()
+            else:
+                st.caption(f"ยังไม่มีรายการของวันที่ {fmt_date(stk_date)}")
+        return stk_date, stk_item_code
 
+    def render_stk_break(stk_date, stk_item_code, key_prefix):
+        """พื้นที่หลักแสดงเฉพาะตารางผลการค้นหา"""
+        if not stk_item_code.strip():
+            st.markdown(f'<div class="stk-empty"><div class="big">{svg_icon("list", 48)}</div>'
+                        'ผลการค้นหาจะแสดงที่นี่<br><span style="font-weight:500;font-size:14px">นำเข้าไฟล์ Excel ที่แถบด้านข้าง ระบบจะค้นหาให้อัตโนมัติ</span></div>',
+                        unsafe_allow_html=True)
+            return
+        stk_df = load_snapshot(stk_date)
+        if stk_df is None:
+            st.error("ไม่พบข้อมูล RP01 ของวันที่เลือก")
+            return
+        item_code_col = find_col(stk_df, ["Item Code", "Item", "ASRS_ITEM", "Item Name"], contains=["itemcode", "itemname", "item"])
+        vendor_code_col = find_col(stk_df, ["Vendor", "Vendor ID", "Supplier", "Supplier ID"], contains=["vendor", "supplier"])
+        vendor_name_col_stk = find_col(stk_df, ["Vendor Name", "Supplier Name"], contains=["vendorname", "suppliername"])
+        po_col_stk = find_col(stk_df, ["P/O", "PO", "Purchase Order"], contains=["purchaseorder", "pono", "po"])
+        if not item_code_col:
+            st.error("ไม่พบคอลัมน์ Item Code / Item ในข้อมูล RP01")
+            return
+        entries = []
+        for raw_line in stk_item_code.splitlines():
+            line = raw_line.strip()
+            if not line:
+                continue
+            # แต่ละบรรทัดรับได้ 2 แบบ:
+            #   "Item จำนวน"  (2 ช่อง และช่องหลังเป็นตัวเลขไม่เกิน 4 หลัก) -> STK = จำนวนนั้น
+            #   "Item Item Item ..." (ไม่มีจำนวน) -> ทุก Item ใช้ STK = 1
+            # Item ที่เป็นตัวเลขไม่ครบ 7 หลักจะเติม 0 ด้านหน้าให้ครบ 7 หลัก
+            parts = re.split(r"\s+", line)
+            line_qty = 1
+            if len(parts) == 2 and re.fullmatch(r"\d{1,6}(?:\.0+)?", parts[-1]):
+                line_qty = int(float(parts[-1]))
+                parts = parts[:-1]
+            for item_token in parts:
+                if item_token:
+                    entries.append((stk_pad_item(item_token), line_qty))
+        if not entries:
+            st.warning("ยังไม่มี Item Code ให้ค้นหา")
+            return
+        render_stk_results(entries, stk_df, (item_code_col, vendor_code_col, vendor_name_col_stk, po_col_stk),
+                           stk_date, key_prefix)
+
+    with st.sidebar:
+        stk1_date, stk1_text = stk_controls("STK Break Case.1", "stk_break1")
+        stk2_date, stk2_text = stk_controls("STK Break Case.2 (ASRS)", "stk_break2", multi=True)
     stk_break1, stk_break2 = st.tabs(["STK Break Case.1", "STK Break Case.2 (ASRS)"])
-    stk_note_text = ("นำเข้าไฟล์ Excel แล้วระบบค้นหา Item กับ RP01 ให้อัตโนมัติ · "
-                     "Item ที่ไม่ครบ 7 หลักจะเติม 0 ด้านหน้าให้อัตโนมัติ")
     with stk_break1:
-        render_stk_break("STK Break Case.1", 1, "stk_break1", stk_note_text)
+        render_stk_break(stk1_date, stk1_text, "stk_break1")
     with stk_break2:
-        render_stk_break("STK Break Case.2 (ASRS)", 1, "stk_break2", stk_note_text, multi=True)
+        render_stk_break(stk2_date, stk2_text, "stk_break2")
     st.stop()
 
 # One-time migration: if an RP01 file exists from the old version but nothing is stored yet.
