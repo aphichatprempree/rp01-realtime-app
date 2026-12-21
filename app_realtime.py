@@ -676,12 +676,14 @@ def init_stk_db():
         )
         """))
 
-def stk_items_from_excel(file_bytes, multi):
+def stk_items_from_excel(file_bytes, multi, file_name=""):
     """อ่านรายการ Item จากไฟล์ Excel ที่นำเข้าในหน้า STK (ไม่ใช้หัวตาราง อ่านตามตำแหน่งคอลัมน์/บรรทัด)
     Break.1 : Item = คอลัมน์ B ตั้งแต่บรรทัดที่ 3          -> จำนวน STK = 1 ต่อ Item
     Break.2 : Item = คอลัมน์ C, จำนวน = คอลัมน์ J ตั้งแต่บรรทัดที่ 6
     คืนค่า [(item, qty)] (Item ที่เป็นตัวเลขไม่ครบ 7 หลักจะเติม 0 ด้านหน้าตามเดิมตอนค้นหา)"""
-    raw = pd.read_excel(io.BytesIO(file_bytes), sheet_name=0, header=None, dtype=object)
+    # .xlsb (Excel Binary) ต้องอ่านด้วย pyxlsb · ไฟล์อื่นให้ pandas เลือกเอง
+    engine = "pyxlsb" if str(file_name).lower().endswith(".xlsb") else None
+    raw = pd.read_excel(io.BytesIO(file_bytes), sheet_name=0, header=None, dtype=object, engine=engine)
     item_idx, first_row = (2, 5) if multi else (1, 2)   # C / B (นับจาก 0), บรรทัดที่ 6 / 3
     qty_idx = 9                                          # J
     if raw.shape[1] <= item_idx:
@@ -1555,6 +1557,11 @@ if app_mode == "STK":
 [data-testid="stMain"] [class*="st-key-stk_break"] [data-testid="stFileUploaderDropzone"] { background:#f5f8ff !important; border:2px dashed #8a9cdd !important; border-radius:14px; }
 [data-testid="stMain"] [class*="st-key-stk_break"] [data-testid="stFileUploaderDropzone"] button { background:linear-gradient(135deg,#5766ff,#3a3de0) !important; border:1px solid #3037c4 !important; border-radius:12px !important; }
 [data-testid="stMain"] [class*="st-key-stk_break"] [data-testid="stFileUploaderDropzone"] button * { color:#fff !important; font-weight:700 !important; }
+.stk-imp-title { display:flex; align-items:center; gap:8px; font-size:17px; font-weight:800; color:#1f2b5c; margin:4px 0 2px; }
+.stk-imp-where { display:inline-block; background:#eef2ff; border:1px solid #c6d0f1; color:#34457d; border-radius:999px; padding:3px 12px; font-size:13px; font-weight:700; margin:2px 0 8px; }
+[data-testid="stMain"] [class*="st-key-stk_break"] [data-testid="stFileUploaderDropzone"] { padding:26px 16px; min-height:130px; justify-content:center; text-align:center;
+  background:linear-gradient(160deg,#fbfcff 0%,#eef2ff 100%) !important; box-shadow:inset 0 2px 6px rgba(52,70,150,.10); }
+[data-testid="stMain"] [class*="st-key-stk_break"] [data-testid="stFileUploaderDropzone"]:hover { border-color:#4f5bff !important; background:#f0f3ff !important; }
 .stk-miss { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
 .stk-miss span { background:#fff1f1; border:1px solid #f08a8a; color:#a51f29; border-radius:999px; padding:3px 12px; font-size:14px; font-weight:700; }
 .stk-empty { border:2px dashed #9aa9d8; border-radius:18px; padding:34px 18px; text-align:center; background:rgba(255,255,255,.65); color:#40508a; font-weight:700; font-size:17px; }
@@ -1663,30 +1670,24 @@ if app_mode == "STK":
                 stk_date = st.selectbox("วันที่ RP01 16.00", saved_dates, index=len(saved_dates) - 1,
                                         format_func=fmt_date, key=f"{key_prefix}_date")
                 ui_persist(f"{key_prefix}_date")
-                # โหลดรายการที่ค้างไว้ของวันนั้นกลับมาทุกครั้งที่เปิด/เปลี่ยนวัน
-                widget_key = f"{key_prefix}_items" if multi else f"{key_prefix}_item_code"
-                saved_text = stk_load_input(stk_date, key_prefix)
-                if (widget_key not in st.session_state
-                        or st.session_state.get(f"{key_prefix}_loaded_date") != str(stk_date)):
-                    st.session_state[widget_key] = saved_text
-                    st.session_state[f"{key_prefix}_loaded_date"] = str(stk_date)
-                # ---- นำเข้าไฟล์ Excel เฉพาะ Break นี้: อ่าน Item (และจำนวน) จากไฟล์แทนการวางเอง ----
-                where = ("Item = คอลัมน์ C · จำนวน = คอลัมน์ J (เริ่มบรรทัดที่ 6)" if multi
-                         else "Item = คอลัมน์ B (เริ่มบรรทัดที่ 3)")
+                # ---- นำเข้าไฟล์ Excel เฉพาะ Break นี้: อ่าน Item (และจำนวน) จากไฟล์โดยตรง ----
+                where = ("Item = คอลัมน์ C · จำนวน = คอลัมน์ J · เริ่มบรรทัดที่ 6" if multi
+                         else "Item = คอลัมน์ B · เริ่มบรรทัดที่ 3 · จำนวน STK = 1")
+                st.markdown(f'<div class="stk-imp-title">{svg_icon("folder", 20)} นำเข้าไฟล์ Excel</div>'
+                            f'<div class="stk-imp-where">{html.escape(where)}</div>', unsafe_allow_html=True)
                 stk_upload = st.file_uploader(
-                    f"นำเข้าไฟล์ Excel · {title}", type=["xlsx", "xls"], key=f"{key_prefix}_upload",
-                    help=where + " · รายการจากไฟล์จะแทนที่รายการเดิมของวันที่เลือก")
-                st.caption(where)
+                    f"นำเข้าไฟล์ Excel · {title}", type=["xlsx", "xls", "xlsb"], key=f"{key_prefix}_upload",
+                    label_visibility="collapsed")
                 if stk_upload is not None:
                     up_bytes = stk_upload.getvalue()
                     up_sig = f"{hashlib.md5(up_bytes).hexdigest()}|{stk_date}"
                     if st.session_state.get(f"{key_prefix}_sig") != up_sig:
                         try:
-                            imported = stk_items_from_excel(up_bytes, multi)
+                            imported = stk_items_from_excel(up_bytes, multi, stk_upload.name)
                             st.session_state[f"{key_prefix}_sig"] = up_sig
                             if imported:
-                                st.session_state[widget_key] = "\n".join(
-                                    f"{it}    {q}" if multi else it for it, q in imported)
+                                stk_save_input(stk_date, key_prefix, "\n".join(
+                                    f"{it}    {q}" if multi else it for it, q in imported))
                                 st.session_state[f"{key_prefix}_import_msg"] = (
                                     "ok", f"นำเข้าจากไฟล์ {len(imported):,} รายการ")
                             else:
@@ -1694,22 +1695,27 @@ if app_mode == "STK":
                                     "warn", "ไม่พบ Item ในไฟล์ตามตำแหน่งที่กำหนด")
                         except Exception as e:
                             st.session_state[f"{key_prefix}_import_msg"] = ("err", f"นำเข้าไฟล์ไม่สำเร็จ: {e}")
-                    kind, msg = st.session_state.get(f"{key_prefix}_import_msg", (None, ""))
-                    {"ok": st.success, "warn": st.warning, "err": st.error}.get(kind, st.caption)(msg)
-                stk_item_code = st.text_area(
-                    "วาง Item Code และจำนวน STK ต่อบรรทัด" if multi else "วาง Item Code",
-                    placeholder=("8851234567890    3\n8851234567891    5" if multi
-                                 else "4002099 4007250 4008498\n4000845 4002568"),
-                    height=180 if multi else 120, key=widget_key,
-                )
-                stk_search = st.button("ค้นหา Item", type="primary", use_container_width=True, key=f"{key_prefix}_search")
-                if stk_item_code != saved_text:
-                    stk_save_input(stk_date, key_prefix, stk_item_code)
-                st.caption(f"บันทึกรายการของวันที่ {fmt_date(stk_date)} ไว้อัตโนมัติ · เปิดวันนี้ครั้งหน้าจะขึ้นมาให้เลย")
+                else:
+                    # เอาไฟล์ออกจากช่อง = รายการที่นำเข้าแล้วยังอยู่ (เก็บในฐานข้อมูล) · ล้างสถานะเพื่อให้นำเข้าไฟล์เดิมซ้ำได้
+                    st.session_state.pop(f"{key_prefix}_sig", None)
+                    st.session_state.pop(f"{key_prefix}_import_msg", None)
+                kind, msg = st.session_state.get(f"{key_prefix}_import_msg", (None, ""))
+                if kind:
+                    {"ok": st.success, "warn": st.warning, "err": st.error}[kind](msg)
+                # รายการของวันที่เลือก (จากไฟล์ที่นำเข้าไว้ · เรียกกลับมาให้เองเมื่อเปิดวันนี้อีกครั้ง)
+                stk_item_code = stk_load_input(stk_date, key_prefix)
+                stk_count = sum(1 for ln in stk_item_code.splitlines() if ln.strip())
+                if stk_count:
+                    st.caption(f"มีรายการที่นำเข้าไว้ของวันที่ {fmt_date(stk_date)} · {stk_count:,} รายการ")
+                    if st.button("ล้างรายการของวันนี้", key=f"{key_prefix}_clear", use_container_width=True):
+                        stk_save_input(stk_date, key_prefix, "")
+                        st.rerun()
+                else:
+                    st.caption(f"ยังไม่มีรายการของวันที่ {fmt_date(stk_date)}")
         with right:
-            if not (stk_search or stk_item_code.strip()):
+            if not stk_item_code.strip():
                 st.markdown(f'<div class="stk-empty"><div class="big">{svg_icon("list", 48)}</div>'
-                            'ผลการค้นหาจะแสดงที่นี่<br><span style="font-weight:500;font-size:14px">กรอก Item Code ทางซ้ายแล้วกด “ค้นหา Item”</span></div>',
+                            'ผลการค้นหาจะแสดงที่นี่<br><span style="font-weight:500;font-size:14px">นำเข้าไฟล์ Excel ทางซ้าย ระบบจะค้นหาให้อัตโนมัติ</span></div>',
                             unsafe_allow_html=True)
                 return
             stk_df = load_snapshot(stk_date)
@@ -1747,7 +1753,7 @@ if app_mode == "STK":
                                stk_date, key_prefix)
 
     stk_break1, stk_break2 = st.tabs(["STK Break Case.1", "STK Break Case.2 (ASRS)"])
-    stk_note_text = ("วาง Item หรือ Item + จำนวน STK ต่อรายการ (ถ้าไม่ใส่จำนวน = 1) · "
+    stk_note_text = ("นำเข้าไฟล์ Excel แล้วระบบค้นหา Item กับ RP01 ให้อัตโนมัติ · "
                      "Item ที่ไม่ครบ 7 หลักจะเติม 0 ด้านหน้าให้อัตโนมัติ")
     with stk_break1:
         render_stk_break("STK Break Case.1", 1, "stk_break1", stk_note_text)
