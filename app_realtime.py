@@ -606,7 +606,7 @@ def sum_card(title, badge, heads, widths, rows, color="blue", empty="ไม่�
     th = "".join(f'<th style="width:{w}">{h}</th>' for h, w in zip(heads, widths))
     def tr(cells, cls=""):
         return f'<tr class="{cls}">' + "".join(f"<td>{c}</td>" for c in cells) + "</tr>"
-    body = "".join(tr(r) for r in rows) or f'<tr><td colspan="{len(heads)}">{empty}</td></tr>'
+    body = "".join(tr(*r) if isinstance(r, tuple) else tr(r) for r in rows) or f'<tr><td colspan="{len(heads)}">{empty}</td></tr>'
     if total and rows:
         body += tr(total, "sum")
     badge_html = f'<span class="sc-badge">{badge}</span>' if badge else ""
@@ -675,6 +675,15 @@ def init_stk_db():
             PRIMARY KEY (report_date, mode_key, row_key)
         )
         """))
+        # เวอร์ชัน RP01 (เวลา Import) ที่ประมวลผลไฮไลต์ล่าสุด ของแต่ละวัน/แต่ละ Break
+        con.execute(text("""
+        CREATE TABLE IF NOT EXISTS stk_state (
+            report_date TEXT NOT NULL,
+            mode_key TEXT NOT NULL,
+            snap_version TEXT NOT NULL DEFAULT '',
+            PRIMARY KEY (report_date, mode_key)
+        )
+        """))
 
 def stk_items_from_excel(file_bytes, multi, file_name=""):
     """อ่านรายการ Item จากไฟล์ Excel ที่นำเข้าในหน้า STK (ไม่ใช้หัวตาราง อ่านตามตำแหน่งคอลัมน์/บรรทัด)
@@ -721,28 +730,45 @@ def stk_save_input(report_date, mode_key, value):
               input_text=excluded.input_text, updated_at=excluded.updated_at
         """), {"d": str(report_date), "m": mode_key, "t": value, "u": now_iso()})
 
-def stk_sync_rows(report_date, mode_key, rows):
-    """rows = [(row_key, item_key)]. คืนค่าชุด row_key ที่เป็นข้อมูลใหม่และยังไม่กดรับทราบ
-    แถวใหม่ของ Item ที่เคยติดตามไว้แล้ว = ใหม่ · Item ที่เพิ่งวางเข้ามาครั้งแรก = ถือเป็นข้อมูลตั้งต้น (ไม่ไฮไลต์)"""
+def snapshot_version(report_date):
+    """เวลาที่ Import RP01 ของวันนั้นล่าสุด (เปลี่ยนทุกครั้งที่ Import ใหม่)"""
+    with ENGINE.connect() as con:
+        row = con.execute(text("SELECT updated_at FROM daily_snapshot WHERE report_date=:d"),
+                          {"d": str(report_date)}).fetchone()
+    return row[0] if row else ""
+
+def stk_sync_rows(report_date, mode_key, rows, version=""):
+    """rows = [(row_key, item_key)]. คืนค่าชุด row_key ที่ต้องไฮไลต์ (ข้อมูลใหม่จากการ Import RP01 ครั้งล่าสุด)
+    - Import RP01 ใหม่: ล้างไฮไลต์เก่า แล้วไฮไลต์แถวใหม่ของ Item ที่ติดตามไว้แล้ว
+      (Import ใหม่อีกครั้งแล้วไม่มีแถวใหม่เพิ่ม ไฮไลต์ก็หายไป)
+    - ยังเป็น RP01 ชุดเดิม: ไฮไลต์ค้างไว้เหมือนเดิม ไม่หายเมื่อรีเฟรช/สลับหน้า
+    - Item ที่เพิ่งนำเข้าครั้งแรก = ข้อมูลตั้งต้น (ไม่ไฮไลต์)"""
     d = str(report_date)
     with ENGINE.begin() as con:
         existing = con.execute(text("SELECT row_key,item_key,acked FROM stk_rows WHERE report_date=:d AND mode_key=:m"),
                                {"d": d, "m": mode_key}).fetchall()
         known_rows = {r[0] for r in existing}
         known_items = {r[1] for r in existing}
+        st_row = con.execute(text("SELECT snap_version FROM stk_state WHERE report_date=:d AND mode_key=:m"),
+                             {"d": d, "m": mode_key}).fetchone()
+        new_import = st_row is not None and st_row[0] != version
+        if new_import:
+            con.execute(text("UPDATE stk_rows SET acked=1 WHERE report_date=:d AND mode_key=:m AND acked=0"),
+                        {"d": d, "m": mode_key})
         for row_key, item_key in rows:
             if row_key in known_rows:
                 continue
-            acked = 0 if item_key in known_items else 1
+            acked = 0 if (new_import and item_key in known_items) else 1
             con.execute(text("""
                 INSERT INTO stk_rows(report_date,mode_key,row_key,item_key,acked,first_seen) VALUES(:d,:m,:r,:i,:a,:u)
                 ON CONFLICT(report_date,mode_key,row_key) DO NOTHING
             """), {"d": d, "m": mode_key, "r": row_key, "i": item_key, "a": acked, "u": now_iso()})
+        con.execute(text("""
+            INSERT INTO stk_state(report_date,mode_key,snap_version) VALUES(:d,:m,:v)
+            ON CONFLICT(report_date,mode_key) DO UPDATE SET snap_version=excluded.snap_version
+        """), {"d": d, "m": mode_key, "v": version})
         pending = con.execute(text("SELECT row_key FROM stk_rows WHERE report_date=:d AND mode_key=:m AND acked=0"),
                               {"d": d, "m": mode_key}).fetchall()
-        # ไฮไลต์เฉพาะตอนที่ข้อมูลใหม่เพิ่งเข้ามา แสดงครั้งนี้แล้วไม่ต้องค้างไว้
-        con.execute(text("UPDATE stk_rows SET acked=1 WHERE report_date=:d AND mode_key=:m AND acked=0"),
-                    {"d": d, "m": mode_key})
     return {r[0] for r in pending}
 
 # ------------------- จำสถานะหน้าจอของแต่ละ User (โหมด / วันที่ที่เลือก) -------------------
@@ -1590,7 +1616,7 @@ if app_mode == "STK":
     st.markdown(f"""
 <div class="stk-hero">
   <div>
-    <div class="stk-hero-title"><span class="ico">{svg_icon("box", 28)}</span>STK</div>
+    <div class="stk-hero-title"><span class="ico">{svg_icon("box", 28)}</span>STK · ตรวจสอบกับ RP01 16.00</div>
     <div class="stk-hero-sub">ค้นหากับ RP01 16.00 ชุดเดียวกับหน้าประมาณการรับ · นำเข้าไฟล์ Excel หรือวาง Item Code เพื่อค้นหารายการ</div>
   </div>
   <div class="stk-pills">{stk_pills}</div>
@@ -1656,16 +1682,22 @@ if app_mode == "STK":
         # เรียงเลข PO จากน้อยไปมากเสมอ (ลำดับเดิมของแถวที่ PO เท่ากันจะคงไว้)
         rows.sort(key=lambda r: stk_po_sort_key(r["po"]))
         # ข้อมูลใหม่ = แถวที่เพิ่งเข้ามาใน RP01 ของ Item ที่ติดตามไว้ และยังไม่กดรับทราบ
-        new_keys = stk_sync_rows(stk_date, key_prefix, [(r["key"], r["item_key"]) for r in rows])
+        new_keys = stk_sync_rows(stk_date, key_prefix, [(r["key"], r["item_key"]) for r in rows],
+                                 snapshot_version(stk_date))
         for r in rows:
             r["new"] = r["key"] in new_keys
         total_qty = sum(r["qty"] for r in rows)
-        table_rows = [[html.escape(r["vc"]), html.escape(r["vn"]), html.escape(r["po"]),
-                       html.escape(str(r["item"])), num(r["qty"])] for r in rows]
-        badge = f"{num(len(rows))} รายการ · STK {num(total_qty)}" if rows else ""
+        table_rows = [([html.escape(r["vc"]) + (' <span class="stk-new">ใหม่</span>' if r["new"] else ""),
+                        html.escape(r["vn"]), html.escape(r["po"]),
+                        html.escape(str(r["item"])), num(r["qty"])], "new" if r["new"] else "") for r in rows]
+        new_count = sum(1 for r in rows if r["new"])
+        badge = (f"{num(len(rows))} รายการ · STK {num(total_qty)}" if rows else "") + (
+            f" · ใหม่ {num(new_count)}" if new_count else "")
         st.markdown(
             '<style>.stk-res .sc th:nth-child(2),.stk-res .sc td:nth-child(2){text-align:left !important}'
-            '.stk-res .sc-body{max-height:max(260px,calc(100vh - 330px))}</style>'
+            '.stk-res .sc-body{max-height:max(260px,calc(100vh - 330px))}'
+            '.stk-res .sc tr.new td{background:#fff1a8 !important;font-weight:800;color:#4a2c00}'
+            '.stk-new{display:inline-block;background:#e8590c;color:#fff;border-radius:999px;padding:0 8px;font-size:12px;font-weight:800;margin-left:4px}</style>'
             '<div class="stk-res">' + sum_card(f"{svg_icon('tag')} ผลการค้นหา STK · {fmt_date(stk_date)}", badge,
                      ["Vendor", "Vendor Name", "P/O", "Item", "STK"],
                      ["13%", "33%", "20%", "20%", "14%"], table_rows, "cyan",
