@@ -1616,8 +1616,8 @@ if app_mode == "STK":
     st.markdown(f"""
 <div class="stk-hero">
   <div>
-    <div class="stk-hero-title"><span class="ico">{svg_icon("box", 28)}</span>STK · ตรวจสอบกับ RP01 16.00</div>
-    <div class="stk-hero-sub">ค้นหากับ RP01 16.00 ชุดเดียวกับหน้าประมาณการรับ · นำเข้าไฟล์ Excel หรือวาง Item Code เพื่อค้นหารายการ</div>
+    <div class="stk-hero-title"><span class="ico">{svg_icon("box", 28)}</span>STK</div>
+    <div class="stk-hero-sub">ค้นหากับ RP01 16.00 ชุดเดียวกับหน้าประมาณการรับ · นำเข้าไฟล์ Excel เพื่อค้นหารายการ</div>
   </div>
   <div class="stk-pills">{stk_pills}</div>
 </div>
