@@ -1664,7 +1664,8 @@ if app_mode == "STK":
                        html.escape(str(r["item"])), num(r["qty"])] for r in rows]
         badge = f"{num(len(rows))} รายการ · STK {num(total_qty)}" if rows else ""
         st.markdown(
-            '<style>.stk-res .sc th:nth-child(2),.stk-res .sc td:nth-child(2){text-align:left !important}</style>'
+            '<style>.stk-res .sc th:nth-child(2),.stk-res .sc td:nth-child(2){text-align:left !important}'
+            '.stk-res .sc-body{max-height:max(260px,calc(100vh - 330px))}</style>'
             '<div class="stk-res">' + sum_card(f"{svg_icon('tag')} ผลการค้นหา STK · {fmt_date(stk_date)}", badge,
                      ["Vendor", "Vendor Name", "P/O", "Item", "STK"],
                      ["13%", "33%", "20%", "20%", "14%"], table_rows, "cyan",
