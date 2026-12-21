@@ -675,6 +675,64 @@ def init_stk_db():
             PRIMARY KEY (report_date, mode_key, row_key)
         )
         """))
+        # ข้อมูล Excel ที่นำเข้าเฉพาะหน้า STK แยกตาม Break (mode_key) และวันที่ (Delivery Date)
+        blob = "BYTEA" if ENGINE.dialect.name == "postgresql" else "BLOB"
+        con.execute(text(f"""
+        CREATE TABLE IF NOT EXISTS stk_snapshot (
+            mode_key TEXT NOT NULL,
+            report_date TEXT NOT NULL,
+            payload {blob} NOT NULL,
+            row_count INTEGER NOT NULL DEFAULT 0,
+            file_name TEXT NOT NULL DEFAULT '',
+            updated_at TEXT NOT NULL,
+            PRIMARY KEY (mode_key, report_date)
+        )
+        """))
+
+def stk_save_snapshots(mode_key, raw_df, file_name=""):
+    """แยกไฟล์ที่นำเข้าตาม Delivery Date แล้วเก็บของ Break นี้โดยเฉพาะ (นำเข้าซ้ำ = เขียนทับวันนั้น)"""
+    delivery_col = find_col(raw_df, ["Delivery Date"], contains=["deliverydate"])
+    if delivery_col:
+        parsed = pd.to_datetime(raw_df[delivery_col], errors="coerce", dayfirst=True)
+        day_keys = parsed.dt.date
+        groups = {d: raw_df.loc[day_keys == d] for d in sorted(parsed.dropna().dt.date.unique())}
+    else:
+        groups = {dt.date.today(): raw_df}
+    now = now_iso()
+    with ENGINE.begin() as con:
+        for d, g in groups.items():
+            con.execute(text("""
+                INSERT INTO stk_snapshot(mode_key,report_date,payload,row_count,file_name,updated_at)
+                VALUES(:m,:d,:p,:n,:f,:u)
+                ON CONFLICT(mode_key,report_date) DO UPDATE SET
+                  payload=excluded.payload, row_count=excluded.row_count,
+                  file_name=excluded.file_name, updated_at=excluded.updated_at
+            """), {"m": mode_key, "d": str(d), "p": pickle.dumps(g.reset_index(drop=True), protocol=4),
+                   "n": int(len(g)), "f": file_name, "u": now})
+    return list(groups)
+
+def stk_list_dates(mode_key):
+    with ENGINE.connect() as con:
+        rows = con.execute(text("SELECT report_date FROM stk_snapshot WHERE mode_key=:m ORDER BY report_date"),
+                           {"m": mode_key}).fetchall()
+    return [dt.date.fromisoformat(r[0]) for r in rows]
+
+def stk_load_snapshot(mode_key, report_date):
+    """ข้อมูลที่นำเข้าเฉพาะ Break นี้ของวันนั้น (None ถ้ายังไม่เคยนำเข้า)"""
+    with ENGINE.connect() as con:
+        row = con.execute(text("SELECT payload,file_name FROM stk_snapshot WHERE mode_key=:m AND report_date=:d"),
+                          {"m": mode_key, "d": str(report_date)}).fetchone()
+    if not row:
+        return None, ""
+    try:
+        return pickle.loads(bytes(row[0])), row[1] or ""
+    except Exception:
+        return None, ""
+
+def stk_delete_snapshot(mode_key, report_date):
+    with ENGINE.begin() as con:
+        con.execute(text("DELETE FROM stk_snapshot WHERE mode_key=:m AND report_date=:d"),
+                    {"m": mode_key, "d": str(report_date)})
 
 def stk_load_input(report_date, mode_key):
     with ENGINE.connect() as con:
@@ -1523,6 +1581,9 @@ if app_mode == "STK":
 [data-testid="stMain"] [class*="st-key-stk_break"] button[kind="primary"] { background:linear-gradient(135deg,#078acb,#08b5e9) !important;
   border:1px solid #067aa8 !important; border-radius:12px !important; min-height:46px; font-size:16px !important; }
 [data-testid="stMain"] [class*="st-key-stk_break"] button[kind="primary"] * { color:#fff !important; font-weight:800 !important; }
+[data-testid="stMain"] [class*="st-key-stk_break"] [data-testid="stFileUploaderDropzone"] { background:#f5f8ff !important; border:2px dashed #8a9cdd !important; border-radius:14px; }
+[data-testid="stMain"] [class*="st-key-stk_break"] [data-testid="stFileUploaderDropzone"] button { background:linear-gradient(135deg,#5766ff,#3a3de0) !important; border:1px solid #3037c4 !important; border-radius:12px !important; }
+[data-testid="stMain"] [class*="st-key-stk_break"] [data-testid="stFileUploaderDropzone"] button * { color:#fff !important; font-weight:700 !important; }
 .stk-miss { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
 .stk-miss span { background:#fff1f1; border:1px solid #f08a8a; color:#a51f29; border-radius:999px; padding:3px 12px; font-size:14px; font-weight:700; }
 .stk-empty { border:2px dashed #9aa9d8; border-radius:18px; padding:34px 18px; text-align:center; background:rgba(255,255,255,.65); color:#40508a; font-weight:700; font-size:17px; }
@@ -1537,14 +1598,11 @@ if app_mode == "STK":
 <div class="stk-hero">
   <div>
     <div class="stk-hero-title"><span class="ico">{svg_icon("box", 28)}</span>STK · ตรวจสอบกับ RP01 16.00</div>
-    <div class="stk-hero-sub">ใช้ข้อมูล RP01 16.00 ชุดเดียวกับหน้าประมาณการรับ · วาง Item Code เพื่อค้นหารายการ</div>
+    <div class="stk-hero-sub">นำเข้าไฟล์ Excel แยกของแต่ละ Break (ถ้าไม่ได้นำเข้า จะใช้ RP01 16.00 ชุดเดียวกับหน้าประมาณการรับ) · วาง Item Code เพื่อค้นหารายการ</div>
   </div>
   <div class="stk-pills">{stk_pills}</div>
 </div>
 """, unsafe_allow_html=True)
-    if not saved_dates:
-        st.info("ยังไม่มีข้อมูล RP01 16.00 สำหรับค้นหา กรุณาเข้าโหมดประมาณการรับเพื่อนำเข้าไฟล์ก่อน")
-        st.stop()
 
     def stk_text_code(value):
         if pd.isna(value):
@@ -1627,10 +1685,49 @@ if app_mode == "STK":
             with st.container(border=True, key=f"{key_prefix}_panel"):
                 st.markdown(f'<div class="sc-head cyan stk-form-head"><span>{svg_icon("filter", 20)}{title}</span></div>'
                             f'<div class="stk-note">{html.escape(note)}</div>', unsafe_allow_html=True)
-                ui_restore(f"{key_prefix}_date", dt.date.fromisoformat, lambda v: v in saved_dates)
-                stk_date = st.selectbox("วันที่ RP01 16.00", saved_dates, index=len(saved_dates) - 1,
-                                        format_func=fmt_date, key=f"{key_prefix}_date")
-                ui_persist(f"{key_prefix}_date")
+                # ---- ช่องนำเข้าไฟล์ Excel เฉพาะ Break นี้ (แยกจาก RP01 ของหน้าประมาณการรับ) ----
+                stk_upload = st.file_uploader(
+                    f"นำเข้าไฟล์ Excel · {title}", type=["xlsx", "xls"], key=f"{key_prefix}_upload",
+                    help="ข้อมูลที่นำเข้าที่นี่ใช้กับ Break นี้เท่านั้น แยกจากอีก Break และจากหน้าประมาณการรับ")
+                if stk_upload is not None:
+                    up_bytes = stk_upload.getvalue()
+                    up_sig = hashlib.md5(up_bytes).hexdigest()
+                    if st.session_state.get(f"{key_prefix}_sig") != up_sig:
+                        try:
+                            days = stk_save_snapshots(key_prefix, read_rp01(up_bytes), stk_upload.name)
+                            st.session_state[f"{key_prefix}_sig"] = up_sig
+                            if days:
+                                st.session_state[f"{key_prefix}_date"] = days[-1]
+                            st.success(f"นำเข้าสำเร็จ · บันทึก {len(days)} วัน")
+                        except Exception as e:
+                            st.error(f"นำเข้าไฟล์ไม่สำเร็จ: {e}")
+                    else:
+                        st.caption("✅ ไฟล์นี้นำเข้าและบันทึกแล้ว")
+
+                own_dates = stk_list_dates(key_prefix)
+                stk_dates = sorted(set(own_dates) | set(saved_dates))
+                if not stk_dates:
+                    st.info("ยังไม่มีข้อมูลสำหรับค้นหา กรุณานำเข้าไฟล์ Excel ด้านบน")
+                    stk_date = None
+                else:
+                    ui_restore(f"{key_prefix}_date", dt.date.fromisoformat, lambda v: v in stk_dates)
+                    if st.session_state.get(f"{key_prefix}_date") not in stk_dates:
+                        st.session_state.pop(f"{key_prefix}_date", None)
+                    stk_date = st.selectbox(
+                        "วันที่ข้อมูล", stk_dates, index=len(stk_dates) - 1, format_func=
+                        lambda d: fmt_date(d) + ("  · นำเข้าเอง" if d in own_dates else "  · RP01"),
+                        key=f"{key_prefix}_date")
+                    ui_persist(f"{key_prefix}_date")
+                    if stk_date in own_dates:
+                        _, own_name = stk_load_snapshot(key_prefix, stk_date)
+                        st.caption(f"แหล่งข้อมูล: ไฟล์ที่นำเข้าเอง{(' · ' + own_name) if own_name else ''}")
+                        if st.button("⌫ ลบข้อมูลที่นำเข้าของวันนี้", key=f"{key_prefix}_del_import", use_container_width=True):
+                            stk_delete_snapshot(key_prefix, stk_date)
+                            st.rerun()
+                    else:
+                        st.caption("แหล่งข้อมูล: RP01 16.00 จากหน้าประมาณการรับ (ยังไม่ได้นำเข้าไฟล์ของ Break นี้)")
+                if stk_date is None:
+                    return
                 # โหลดรายการที่ค้างไว้ของวันนั้นกลับมาทุกครั้งที่เปิด/เปลี่ยนวัน
                 widget_key = f"{key_prefix}_items" if multi else f"{key_prefix}_item_code"
                 saved_text = stk_load_input(stk_date, key_prefix)
@@ -1654,7 +1751,13 @@ if app_mode == "STK":
                             'ผลการค้นหาจะแสดงที่นี่<br><span style="font-weight:500;font-size:14px">กรอก Item Code ทางซ้ายแล้วกด “ค้นหา Item”</span></div>',
                             unsafe_allow_html=True)
                 return
-            stk_df = load_snapshot(stk_date)
+            # ใช้ข้อมูลที่นำเข้าเฉพาะ Break นี้ก่อน ถ้าไม่มีจึงใช้ RP01 ของหน้าประมาณการรับ
+            stk_df, _ = stk_load_snapshot(key_prefix, stk_date)
+            if stk_df is None:
+                stk_df = load_snapshot(stk_date)
+            if stk_df is None:
+                st.error("ไม่พบข้อมูลของวันที่เลือก กรุณานำเข้าไฟล์ Excel")
+                return
             item_code_col = find_col(stk_df, ["Item Code", "Item", "ASRS_ITEM", "Item Name"], contains=["itemcode", "itemname", "item"])
             vendor_code_col = find_col(stk_df, ["Vendor", "Vendor ID", "Supplier", "Supplier ID"], contains=["vendor", "supplier"])
             vendor_name_col_stk = find_col(stk_df, ["Vendor Name", "Supplier Name"], contains=["vendorname", "suppliername"])
