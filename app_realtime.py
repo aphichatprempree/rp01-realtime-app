@@ -2343,7 +2343,14 @@ def vendor_type_card():
 
 vt_cards = vendor_type_card()
 
-st.markdown(SC_CSS + f'{area_card}{vt_cards}<div class="sc-two">{pma_card}{sp_card}</div>', unsafe_allow_html=True)
+# จัดการ์ดสรุปเป็น 3 คอลัมน์ในแถวเดียว: [DCSBx/DCSB + Vendor Type ซ้อนกัน] [PMA TYP] [STAMP·CARD·COINS]
+# จอแคบจะตัดลงเป็น 2 / 1 คอลัมน์เอง · ตารางยาวเลื่อนเฉพาะในการ์ด
+SC3_CSS = ("<style>.sc-three{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(440px,100%),1fr));gap:16px;margin:16px 0;align-items:start}"
+           ".sc-col{display:flex;flex-direction:column;gap:16px;min-width:0}.sc-col>div{margin-top:0 !important}"
+           ".sc-three .sc-body{max-height:max(220px,min(388px,calc(100vh - 520px)))}"
+           ".sc-three .sc th,.sc-three .sc td{font-size:16px}</style>")
+st.markdown(SC_CSS + SC3_CSS + f'<div class="sc-three"><div class="sc-col">{area_card}{vt_cards}</div>{pma_card}{sp_card}</div>',
+            unsafe_allow_html=True)
 st.markdown(SPACING_CSS, unsafe_allow_html=True)
 
 # Ti / Hi validation
