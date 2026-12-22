@@ -2239,7 +2239,7 @@ def share(frame):
 # KPI cards
 kpis = [
     (bare_icon("users","#6366f1","#22d3ee"),"Total Sup.",f"{total_sup:,}",""),
-    (bare_icon("list","#f43f5e","#fb923c"),"PO รวมทั้งหมด",f"{total_po:,}",f"Night {night_po:,} + Morning {morning_po:,} PO"),
+    (bare_icon("list","#f43f5e","#fb923c"),"PO",f"{total_po:,}",f"Night {night_po:,} + Morning {morning_po:,} PO"),
     (bare_icon("box","#06b6d4","#3b82f6"),"Item",f"{total_item:,}",""),
     (bare_icon("layers","#8b5cf6","#ec4899"),"UOM Qty",f"{total_uom:,.0f}",""),
     (bare_icon("pallet","#10b981","#84cc16"),"Net Pallets",f"{total_pallets:,.0f}","ยอดเต็ม (ยังไม่หักงานเลื่อน)"),
