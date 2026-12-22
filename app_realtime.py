@@ -2322,36 +2322,26 @@ if vendor_id_col:
 sp_card = sum_card(f"{svg_icon('tag')} STAMP · CARD · COINS", sp_badge, ["Vendor", "P/O", "Pallets", "UOM", "Status"],
                    ["42%", "21%", "12%", "11%", "14%"], sp_rows, "blue", sp_empty)
 
-# Vendor Type (คอลัมน์ "Vendor Type" ใน RP01: Direct / XDock) · สรุปต่อท้ายตาราง DCSBx / DCSB
-VT_CSS = ("<style>.vt-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin:12px 0}"
-          ".vt-card{background:#fff;border:1px solid #c6d0f1;border-radius:12px;padding:12px 16px;box-shadow:0 4px 12px rgba(52,70,150,.12)}"
-          ".vt-card .vt-l{font-size:14px;font-weight:700;color:#475569}"
-          ".vt-card .vt-v{font-size:28px;font-weight:800;color:#071d4a;line-height:1.3}"
-          ".vt-card .vt-v small{font-size:14px;font-weight:600;color:#475569;margin-left:4px}"
-          ".vt-card .vt-n{font-size:13px;font-weight:600;color:#475569}"
-          ".vt-card.direct{border-left:6px solid #3a3de0}.vt-card.xdock{border-left:6px solid #e8a800}</style>")
-
-def vendor_type_cards():
+# Vendor Type (คอลัมน์ "Vendor Type" ใน RP01: Direct / XDock) · ตารางสรุปต่อท้ายตาราง DCSBx / DCSB
+def vendor_type_card():
     vt_col = find_col(df, ["Vendor Type"], contains=["vendortype"])
     if vt_col is None:
         return '<div class="small-muted" style="margin:8px 0">ไม่พบคอลัมน์ Vendor Type ในไฟล์ RP01</div>'
     kind = df[vt_col].map(lambda v: "" if pd.isna(v) else norm_name(v))
-    groups = [("Direct", "direct", kind.eq("direct")), ("XDock", "xdock", kind.isin({"xdock", "xdoc"}))]
-    other = ~(groups[0][2] | groups[1][2]) & kind.ne("")
+    groups = [("Direct", kind.eq("direct")), ("XDock", kind.isin({"xdock", "xdoc"}))]
+    other = ~(groups[0][1] | groups[1][1]) & kind.ne("")
     if other.any():
-        groups.append(("อื่นๆ", "", other))
-    cards = []
-    for label, cls, mask in groups:
+        groups.append(("อื่นๆ", other))
+    rows = []
+    for label, mask in groups:
         part = df.loc[mask]
-        vendors = part[vendor_id_col].nunique() if vendor_id_col else 0
-        pallets = pallet_sum(part) if len(part) else 0.0
-        pct = pallets / total_pallets * 100 if total_pallets else 0
-        cards.append(f'<div class="vt-card {cls}"><div class="vt-l">{label}</div>'
-                     f'<div class="vt-v">{num(pallets)}<small>พาเลท</small></div>'
-                     f'<div class="vt-n">{num(vendors)} Vendor · {num(unique_po_count(part))} PO · {pct:.1f}%</div></div>')
-    return VT_CSS + '<div class="vt-grid">' + "".join(cards) + "</div>"
+        rows.append([label, num(part[vendor_id_col].nunique() if vendor_id_col else 0),
+                     num(pallet_sum(part) if len(part) else 0.0), num(unique_po_count(part)), f"{share(part):.1f}%"])
+    card = sum_card(f"{svg_icon('truck')} Vendor Type · {fmt_date(selected_date)}", "",
+                    ["ประเภท", "Vendor", "Pallets", "PO", "%"], ["32%", "17%", "17%", "17%", "17%"], rows, "cyan")
+    return '<div style="margin-top:12px">' + card + "</div>"
 
-vt_cards = vendor_type_cards()
+vt_cards = vendor_type_card()
 
 st.markdown(SC_CSS + f'{area_card}{vt_cards}<div class="sc-two">{pma_card}{sp_card}</div>', unsafe_allow_html=True)
 st.markdown(SPACING_CSS, unsafe_allow_html=True)
