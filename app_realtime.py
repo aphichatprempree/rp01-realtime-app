@@ -65,6 +65,16 @@ def svg_icon(name, size=18):
     return (f'<svg width="{size}" height="{size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" '
             f'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-0.18em;flex:none">{ICON_PATHS[name]}</svg>')
 
+def bare_icon(name, c1, c2, size=32):
+    """ไอคอนเส้นไล่สี ไม่มีกรอบวงกลม (ใช้กับการ์ด KPI) · userSpaceOnUse เพื่อให้เส้นตรงแนวนอน/แนวตั้งยังมีสี"""
+    gid = f"kg-{name}"
+    return (f'<span style="display:block;width:{size}px;height:{size}px;margin:0 auto 4px">'
+            f'<svg width="{size}" height="{size}" viewBox="0 0 24 24" fill="none" stroke="url(#{gid})" stroke-width="1.9" '
+            f'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+            f'<defs><linearGradient id="{gid}" gradientUnits="userSpaceOnUse" x1="2" y1="2" x2="22" y2="22">'
+            f'<stop offset="0" stop-color="{c1}"/><stop offset="1" stop-color="{c2}"/></linearGradient></defs>'
+            f'{ICON_PATHS[name]}</svg></span>')
+
 def icon_tile(name, c1, c2):
     return (f'<span class="ic-tile" style="background:linear-gradient(145deg,{c1},{c2})">{svg_icon(name, 22)}</span>')
 
@@ -2191,11 +2201,11 @@ def share(frame):
 
 # KPI cards
 kpis = [
-    (icon_tile("users","#6b7bff","#3a3de0"),"Total Sup.",f"{total_sup:,}",""),
-    (icon_tile("box","#22c1e8","#0779b8"),"Item",f"{total_item:,}",""),
-    (icon_tile("layers","#a46de9","#6840bb"),"UOM Qty",f"{total_uom:,.0f}",""),
-    (icon_tile("pallet","#2fcf85","#087b4c"),"Net Pallets",f"{total_pallets:,.0f}","ยอดเต็ม (ยังไม่หักงานเลื่อน)"),
-    (icon_tile("list","#ff8fab","#d6336c"),"PO รวมทั้งหมด",f"{total_po:,}",f"กะดึก {night_po:,} + กะเช้า {morning_po:,} PO"),
+    (bare_icon("users","#6366f1","#22d3ee"),"Total Sup.",f"{total_sup:,}",""),
+    (bare_icon("list","#f43f5e","#fb923c"),"PO รวมทั้งหมด",f"{total_po:,}",f"กะดึก {night_po:,} + กะเช้า {morning_po:,} PO"),
+    (bare_icon("box","#06b6d4","#3b82f6"),"Item",f"{total_item:,}",""),
+    (bare_icon("layers","#8b5cf6","#ec4899"),"UOM Qty",f"{total_uom:,.0f}",""),
+    (bare_icon("pallet","#10b981","#84cc16"),"Net Pallets",f"{total_pallets:,.0f}","ยอดเต็ม (ยังไม่หักงานเลื่อน)"),
     (icon_tile("moon","#8b8cf8","#5b3fd0"),"กะดึก (17:00-05:00)",f"{night_pallets:,.0f}",f"{night_po:,} PO ({night_pct:.1f}%)"),
     (icon_tile("sun","#ffb347","#ea6a0c"),"กะเช้า (05:00-17:00)",f"{morning_pallets:,.0f}",f"{morning_po:,} PO ({morning_pct:.1f}%)"),
 ]
