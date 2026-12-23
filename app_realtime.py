@@ -111,6 +111,7 @@ SHIFT_CSS = ("<style>.kpi.shift{flex-direction:row;align-items:center;justify-co
              ".kpi.shift .shift-lbl{display:flex;align-items:center;gap:6px;font-size:15px;font-weight:700;color:#23416c}"
              ".kpi:not(.shift) .kpi-value{font-size:clamp(20px,1.7vw,27px)}.kpi:not(.shift) .kpi-label{font-size:13px}.kpi:not(.shift) .kpi-note{font-size:11px}.kpi.shift .kpi-value{font-size:clamp(28px,2.4vw,38px);line-height:1.2}"
              ".kpi.shift.net::before{background:linear-gradient(90deg,#10b981,#84cc16)}"
+             ".kpi.shift.net{text-align:center}.kpi.shift.net .shift-lbl{justify-content:center}.kpi.shift.net .kpi-value{text-align:center}"
              ".kpi.shift.net .kpi-value{font-size:clamp(34px,3vw,46px)}"
              ".net-bar{display:flex;height:10px;border-radius:5px;overflow:hidden;background:#e2e8f0;margin:6px 0 4px}.net-bar span{display:block;height:100%}"
              ".net-leg{display:flex;justify-content:space-between;font-size:12px !important}"
