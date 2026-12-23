@@ -84,7 +84,7 @@ def grad_icon(name, c1, c2, size=18):
             f'<stop offset="0" stop-color="{c1}"/><stop offset="1" stop-color="{c2}"/></linearGradient></defs>'
             f'{ICON_PATHS[name]}</svg>')
 
-def pct_ring(pct, key, c1, c2, size=72):
+def pct_ring(pct, key, c1, c2, size=58):
     """วงกลมแสดงเปอร์เซ็นต์ (ไล่สี)"""
     dash = round(max(0.0, min(100.0, pct)) * 1.382, 1)
     return (f'<svg width="{size}" height="{size}" viewBox="0 0 58 58" role="img" aria-label="{pct:.1f}%" style="flex:none">'
@@ -93,11 +93,11 @@ def pct_ring(pct, key, c1, c2, size=72):
             f'<circle cx="29" cy="29" r="22" fill="none" stroke="#1b2757" stroke-opacity=".12" stroke-width="6"/>'
             f'<circle cx="29" cy="29" r="22" fill="none" stroke="url(#kr-{key})" stroke-width="6" stroke-linecap="round" '
             f'stroke-dasharray="{dash} 138.2" transform="rotate(-90 29 29)"/>'
-            f'<text x="29" y="33" text-anchor="middle" font-size="13" font-weight="700" fill="#071d4a">{pct:.1f}%</text></svg>')
+            f'<text x="29" y="33" text-anchor="middle" font-size="12" font-weight="700" fill="#071d4a">{pct:.1f}%</text></svg>')
 
 def shift_card(key, name, time_range, pallets, po, pct, c1, c2, icon):
     return (f'<div class="kpi shift {key}"><div class="shift-tx">'
-            f'<div class="shift-lbl">{grad_icon(icon, c1, c2, 22)} {name}</div>'
+            f'<div class="shift-lbl">{grad_icon(icon, c1, c2, 20)} {name}</div>'
             f'<div class="kpi-value">{pallets:,.0f}</div>'
             f'<div class="shift-sub">{po:,} PO · {time_range}</div></div>'
             f'{pct_ring(pct, key, c1, c2)}</div>')
@@ -108,9 +108,23 @@ SHIFT_CSS = ("<style>.kpi.shift{flex-direction:row;align-items:center;justify-co
              ".kpi.shift.shift-night::before{background:linear-gradient(90deg,#6366f1,#a855f7)}"
              ".kpi.shift.shift-morning::before{background:linear-gradient(90deg,#f59e0b,#ea580c)}"
              ".kpi.shift .shift-tx{flex:1;min-width:0;padding-top:4px}"
-             ".kpi.shift .shift-lbl{display:flex;align-items:center;gap:6px;font-size:16px;font-weight:700;color:#23416c}"
+             ".kpi.shift .shift-lbl{display:flex;align-items:center;gap:6px;font-size:15px;font-weight:700;color:#23416c}"
              ".kpi:not(.shift) .kpi-value{font-size:clamp(20px,1.7vw,27px)}.kpi:not(.shift) .kpi-label{font-size:13px}.kpi:not(.shift) .kpi-note{font-size:11px}.kpi.shift .kpi-value{font-size:clamp(28px,2.4vw,38px);line-height:1.2}"
-             ".kpi.shift .shift-sub{font-size:14px;font-weight:600;color:#475569;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}</style>")
+             ".kpi.shift.net::before{background:linear-gradient(90deg,#10b981,#84cc16)}"
+             ".kpi.shift.net .kpi-value{font-size:clamp(34px,3vw,46px)}"
+             ".net-bar{display:flex;height:10px;border-radius:5px;overflow:hidden;background:#e2e8f0;margin:6px 0 4px}.net-bar span{display:block;height:100%}"
+             ".net-leg{display:flex;justify-content:space-between;font-size:12px !important}"
+             ".kpi.shift:not(.net) .kpi-value{font-size:clamp(24px,2vw,32px)}"
+             ".kpi.shift .shift-sub{font-size:13px;font-weight:600;color:#475569;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}</style>")
+
+def net_card(total, night_pct, morning_pct):
+    return (f'<div class="kpi shift net" title="ยอดเต็ม (ยังไม่หักงานเลื่อน)"><div class="shift-tx" style="width:100%">'
+            f'<div class="shift-lbl">{grad_icon("pallet", "#10b981", "#84cc16", 24)} Net Pallets</div>'
+            f'<div class="kpi-value">{total:,.0f}</div>'
+            f'<div class="net-bar"><span style="width:{night_pct:.1f}%;background:linear-gradient(90deg,#6366f1,#a855f7)"></span>'
+            f'<span style="width:{morning_pct:.1f}%;background:linear-gradient(90deg,#f59e0b,#ea580c)"></span></div>'
+            f'<div class="shift-sub net-leg"><span>Night {night_pct:.1f}%</span><span>Morning {morning_pct:.1f}%</span></div>'
+            f'</div></div>')
 
 def icon_tile(name, c1, c2):
     return (f'<span class="ic-tile" style="background:linear-gradient(145deg,{c1},{c2})">{svg_icon(name, 22)}</span>')
@@ -2239,20 +2253,20 @@ def share(frame):
 # KPI cards
 kpis = [
     (bare_icon("users","#6366f1","#22d3ee"),"Total Sup.",f"{total_sup:,}",""),
-    (bare_icon("list","#f43f5e","#fb923c"),"PO",f"{total_po:,}",f"Night {night_po:,} + Morning {morning_po:,} PO"),
+    (bare_icon("list","#f43f5e","#fb923c"),"PO รวมทั้งหมด",f"{total_po:,}",f"Night {night_po:,} + Morning {morning_po:,} PO"),
     (bare_icon("box","#06b6d4","#3b82f6"),"Item",f"{total_item:,}",""),
     (bare_icon("layers","#8b5cf6","#ec4899"),"UOM Qty",f"{total_uom:,.0f}",""),
-    (bare_icon("pallet","#10b981","#84cc16"),"Net Pallets",f"{total_pallets:,.0f}","ยอดเต็ม (ยังไม่หักงานเลื่อน)"),
 ]
-cols = st.columns([1,1,1,1,1,1.75,1.75])
+cols = st.columns([1,1,1,1,1.7,1.25,1.25])
 for i,(icon,label,value,note) in enumerate(kpis):
     cols[i].markdown(
         f'<div class="kpi"><div class="kpi-label">{icon} {label}</div>'
         f'<div class="kpi-value">{value}</div><div class="kpi-note">{html.escape(note)}</div></div>',
         unsafe_allow_html=True
     )
+cols[4].markdown(SHIFT_CSS + net_card(total_pallets, night_pct, morning_pct), unsafe_allow_html=True)
 # กะดึก / กะเช้า: การ์ดขาว มีแถบสีด้านบนและวงกลมเปอร์เซ็นต์
-cols[5].markdown(SHIFT_CSS + shift_card("shift-night", "Night shift", "17:00-05:00", night_pallets, night_po, night_pct,
+cols[5].markdown(shift_card("shift-night", "Night shift", "17:00-05:00", night_pallets, night_po, night_pct,
                                         "#6366f1", "#a855f7", "moon"), unsafe_allow_html=True)
 cols[6].markdown(shift_card("shift-morning", "Morning shift", "05:00-17:00", morning_pallets, morning_po, morning_pct,
                             "#f59e0b", "#ea580c", "sun"), unsafe_allow_html=True)
