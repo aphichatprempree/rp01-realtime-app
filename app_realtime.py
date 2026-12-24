@@ -2431,8 +2431,9 @@ vt_cards = vendor_type_card()
 SC3_CSS = ("<style>.sc-three{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(440px,100%),1fr));gap:16px;margin:16px 0;align-items:start}"
            ".sc-col{display:flex;flex-direction:column;gap:16px;min-width:0}.sc-col>div{margin-top:0 !important}"
            ".sc-three .sc-body{max-height:max(220px,min(388px,calc(100vh - 520px)))}"
+           ".sc-three .sp-full .sc-body{max-height:none !important;overflow:visible}"
            ".sc-three .sc th,.sc-three .sc td{font-size:16px}</style>")
-st.markdown(SC_CSS + SC3_CSS + f'<div class="sc-three"><div class="sc-col">{area_card}{vt_cards}</div>{pma_card}{sp_card}</div>',
+st.markdown(SC_CSS + SC3_CSS + f'<div class="sc-three"><div class="sc-col">{area_card}{vt_cards}</div>{pma_card}<div class="sp-full">{sp_card}</div></div>',
             unsafe_allow_html=True)
 st.markdown(SPACING_CSS, unsafe_allow_html=True)
 
