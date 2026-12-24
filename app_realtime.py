@@ -2417,7 +2417,7 @@ def vendor_type_card():
         rows.append([label, num(part[vendor_id_col].nunique() if vendor_id_col else 0),
                      num(pallet_sum(part) if len(part) else 0.0), num(unique_po_count(part)), f"{share(part):.1f}%"])
     new_part = df.loc[new_mask]
-    rows.append([f'New Product <small style="font-weight:500;opacity:.75">· {new_product:,} Item</small>',
+    rows.append([f'New Product <span style="display:inline-block;margin-left:6px;padding:2px 10px;border-radius:999px;background:linear-gradient(90deg,#f59e0b,#ec4899);color:#fff;font-size:18px;font-weight:800;line-height:1.3;box-shadow:0 2px 6px rgba(236,72,153,.35)">{new_product:,} Item</span>',
                  num(new_part[vendor_id_col].nunique() if vendor_id_col else 0),
                  num(pallet_sum(new_part) if len(new_part) else 0.0), num(unique_po_count(new_part)), f"{share(new_part):.1f}%"])
     card = sum_card(f"{svg_icon('truck')} Vendor Type · {fmt_date(selected_date)}", "",
