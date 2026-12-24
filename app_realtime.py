@@ -2213,8 +2213,10 @@ active_loc_col = find_col(df, ["Active Location"], contains=["activelocation"])
 if active_loc_col and item_col:
     _loc = df[active_loc_col].astype(str).str.strip().str.upper()
     _na_mask = _loc.eq("N/A")
+    new_mask = _na_mask
     new_product = int(df.loc[_na_mask, item_col].dropna().astype(str).str.strip().replace("", pd.NA).dropna().nunique())
 else:
+    new_mask = pd.Series(False, index=df.index)
     new_product = 0
 total_uom = float(df["_UOM"].sum())
 raw_pallets = float(df["_PALLETS"].sum())
@@ -2267,21 +2269,20 @@ kpis = [
     (bare_icon("users","#6366f1","#22d3ee"),"Total Sup.",f"{total_sup:,}",""),
     (bare_icon("list","#f43f5e","#fb923c"),"PO รวมทั้งหมด",f"{total_po:,}",""),
     (bare_icon("box","#06b6d4","#3b82f6"),"Item",f"{total_item:,}",""),
-    (bare_icon("sparkles","#f59e0b","#ec4899"),"New Product",f"{new_product:,}",""),
     (bare_icon("layers","#8b5cf6","#ec4899"),"UOM Qty",f"{total_uom:,.0f}",""),
 ]
-cols = st.columns([1,1,1,1,1,1.7,1.25,1.25])
+cols = st.columns([1,1,1,1,1.7,1.25,1.25])
 for i,(icon,label,value,note) in enumerate(kpis):
     cols[i].markdown(
         f'<div class="kpi"><div class="kpi-label">{icon} {label}</div>'
         f'<div class="kpi-value">{value}</div><div class="kpi-note">{html.escape(note)}</div></div>',
         unsafe_allow_html=True
     )
-cols[5].markdown(SHIFT_CSS + net_card(total_pallets, night_pct, morning_pct), unsafe_allow_html=True)
+cols[4].markdown(SHIFT_CSS + net_card(total_pallets, night_pct, morning_pct), unsafe_allow_html=True)
 # กะดึก / กะเช้า: การ์ดขาว มีแถบสีด้านบนและวงกลมเปอร์เซ็นต์
-cols[6].markdown(shift_card("shift-night", "Night shift", "17:00-05:00", night_pallets, night_po, night_pct,
+cols[5].markdown(shift_card("shift-night", "Night shift", "17:00-05:00", night_pallets, night_po, night_pct,
                                         "#6366f1", "#a855f7", "moon"), unsafe_allow_html=True)
-cols[7].markdown(shift_card("shift-morning", "Morning shift", "05:00-17:00", morning_pallets, morning_po, morning_pct,
+cols[6].markdown(shift_card("shift-morning", "Morning shift", "05:00-17:00", morning_pallets, morning_po, morning_pct,
                             "#f59e0b", "#ea580c", "sun"), unsafe_allow_html=True)
 
 # แจ้งเตือนงานเลื่อน: การ์ดเดียว ตัวใหญ่ อ่านเร็ว
@@ -2404,6 +2405,8 @@ def vendor_type_card():
     if vt_col is None:
         return '<div class="small-muted" style="margin:8px 0">ไม่พบคอลัมน์ Vendor Type ในไฟล์ RP01</div>'
     kind = df[vt_col].map(lambda v: "" if pd.isna(v) else norm_name(v))
+    # แถวที่ Active Location เป็น N/A ย้ายไปนับเป็น New Product แทน (หักออกจาก Direct/XDock)
+    kind = kind.where(~new_mask, "")
     groups = [("Direct", kind.eq("direct")), ("XDock", kind.isin({"xdock", "xdoc"}))]
     other = ~(groups[0][1] | groups[1][1]) & kind.ne("")
     if other.any():
@@ -2413,6 +2416,10 @@ def vendor_type_card():
         part = df.loc[mask]
         rows.append([label, num(part[vendor_id_col].nunique() if vendor_id_col else 0),
                      num(pallet_sum(part) if len(part) else 0.0), num(unique_po_count(part)), f"{share(part):.1f}%"])
+    new_part = df.loc[new_mask]
+    rows.append([f'New Product <small style="font-weight:500;opacity:.75">· {new_product:,} Item</small>',
+                 num(new_part[vendor_id_col].nunique() if vendor_id_col else 0),
+                 num(pallet_sum(new_part) if len(new_part) else 0.0), num(unique_po_count(new_part)), f"{share(new_part):.1f}%"])
     card = sum_card(f"{svg_icon('truck')} Vendor Type · {fmt_date(selected_date)}", "",
                     ["ประเภท", "Vendor", "Pallets", "PO", "%"], ["32%", "17%", "17%", "17%", "17%"], rows, "cyan")
     return '<div style="margin-top:12px">' + card + "</div>"
