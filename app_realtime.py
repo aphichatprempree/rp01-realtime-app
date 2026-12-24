@@ -38,6 +38,7 @@ PMA_TYPE_MAP = {1: 'Fresh RTE Food', 2: 'Fresh RTE Food', 3: 'Fresh RTE Food', 5
 # ------------------------- Icons --------------------------
 # Line icons from Lucide (https://lucide.dev), ISC License
 ICON_PATHS = {
+    'sparkles': '<path d="M9.94 14.06 8 20l-1.94-5.94L0 12l6.06-2.06L8 4l1.94 5.94L16 12z" transform="translate(3 0)" /> <path d="M19 3v4" /> <path d="M21 5h-4" /> <path d="M19 17v4" /> <path d="M21 19h-4" />',
     'folder': '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" /> <path d="M12 10v6" /> <path d="m9 13 3-3 3 3" />',
     'cal': '<path d="M8 2v3" /> <path d="M16 2v3" /> <rect x="3" y="3" width="18" height="18" rx="2" /> <path d="M3 9h18" /> <path d="M8 13h.01" /> <path d="M12 13h.01" /> <path d="M16 13h.01" /> <path d="M8 17h.01" /> <path d="M12 17h.01" /> <path d="M16 17h.01" />',
     'filter': '<path d="M10 5H3" /> <path d="M12 19H3" /> <path d="M14 3v4" /> <path d="M16 17v4" /> <path d="M21 12h-9" /> <path d="M21 19h-5" /> <path d="M21 5h-7" /> <path d="M8 10v4" /> <path d="M8 12H3" />',
@@ -387,7 +388,8 @@ def read_rp01(file_bytes):
         if has_vendor and has_item and has_po:
             header_row = int(idx)
             break
-    data = pd.read_excel(io.BytesIO(file_bytes), sheet_name=sheet, header=header_row)
+    data = pd.read_excel(io.BytesIO(file_bytes), sheet_name=sheet, header=header_row,
+                         keep_default_na=False, na_values=[""])
     data = data.dropna(how="all")
     item = find_col(data, ["Item Code", "Item", "Item Name", "ASRS_ITEM"],
                     contains=["itemcode", "itemname", "asrsitem", "item"])
@@ -2205,6 +2207,15 @@ df["_UOM"] = to_num(df[uom_col]) if uom_col else 0
 
 total_sup = df[vendor_id_col].nunique() if vendor_id_col else (df[vendor_name_col].nunique() if vendor_name_col else 0)
 total_item = df[item_col].nunique() if item_col else 0
+# New Product = จำนวน Item Name ที่ไม่ซ้ำ ซึ่ง Active Location เป็น N/A
+# นับเฉพาะข้อความ "N/A" เท่านั้น (ช่องว่างไม่นับ)
+active_loc_col = find_col(df, ["Active Location"], contains=["activelocation"])
+if active_loc_col and item_col:
+    _loc = df[active_loc_col].astype(str).str.strip().str.upper()
+    _na_mask = _loc.eq("N/A")
+    new_product = int(df.loc[_na_mask, item_col].dropna().astype(str).str.strip().replace("", pd.NA).dropna().nunique())
+else:
+    new_product = 0
 total_uom = float(df["_UOM"].sum())
 raw_pallets = float(df["_PALLETS"].sum())
 net_pallets = net_after_moves(raw_pallets, postpone_in, postpone_out, has_data)
@@ -2254,22 +2265,23 @@ def share(frame):
 # KPI cards
 kpis = [
     (bare_icon("users","#6366f1","#22d3ee"),"Total Sup.",f"{total_sup:,}",""),
-    (bare_icon("list","#f43f5e","#fb923c"),"Total PO",f"{total_po:,}",""),
+    (bare_icon("list","#f43f5e","#fb923c"),"PO รวมทั้งหมด",f"{total_po:,}",""),
     (bare_icon("box","#06b6d4","#3b82f6"),"Item",f"{total_item:,}",""),
+    (bare_icon("sparkles","#f59e0b","#ec4899"),"New Product",f"{new_product:,}",""),
     (bare_icon("layers","#8b5cf6","#ec4899"),"UOM Qty",f"{total_uom:,.0f}",""),
 ]
-cols = st.columns([1,1,1,1,1.7,1.25,1.25])
+cols = st.columns([1,1,1,1,1,1.7,1.25,1.25])
 for i,(icon,label,value,note) in enumerate(kpis):
     cols[i].markdown(
         f'<div class="kpi"><div class="kpi-label">{icon} {label}</div>'
         f'<div class="kpi-value">{value}</div><div class="kpi-note">{html.escape(note)}</div></div>',
         unsafe_allow_html=True
     )
-cols[4].markdown(SHIFT_CSS + net_card(total_pallets, night_pct, morning_pct), unsafe_allow_html=True)
+cols[5].markdown(SHIFT_CSS + net_card(total_pallets, night_pct, morning_pct), unsafe_allow_html=True)
 # กะดึก / กะเช้า: การ์ดขาว มีแถบสีด้านบนและวงกลมเปอร์เซ็นต์
-cols[5].markdown(shift_card("shift-night", "Night shift", "17:00-05:00", night_pallets, night_po, night_pct,
+cols[6].markdown(shift_card("shift-night", "Night shift", "17:00-05:00", night_pallets, night_po, night_pct,
                                         "#6366f1", "#a855f7", "moon"), unsafe_allow_html=True)
-cols[6].markdown(shift_card("shift-morning", "Morning shift", "05:00-17:00", morning_pallets, morning_po, morning_pct,
+cols[7].markdown(shift_card("shift-morning", "Morning shift", "05:00-17:00", morning_pallets, morning_po, morning_pct,
                             "#f59e0b", "#ea580c", "sun"), unsafe_allow_html=True)
 
 # แจ้งเตือนงานเลื่อน: การ์ดเดียว ตัวใหญ่ อ่านเร็ว
