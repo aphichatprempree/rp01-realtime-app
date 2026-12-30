@@ -2437,6 +2437,91 @@ st.markdown(SC_CSS + SC3_CSS + f'<div class="sc-three"><div class="sc-col">{area
             unsafe_allow_html=True)
 st.markdown(SPACING_CSS, unsafe_allow_html=True)
 
+# กราฟ Net Pallets ย้อนหลัง 10 วัน (รวมวันปัจจุบัน)
+# ยอดสุทธิรายวันใช้ RP01 และงานเลื่อนเข้า/ออกตามสูตรเดิมของ dashboard
+NET_10D_CSS = """<style>
+.net10-card{background:linear-gradient(145deg,#f3fffb 0%,#edf9f6 100%);border:1px solid #cfe7df;border-radius:14px;padding:9px 13px 8px;margin:6px 0 10px;box-shadow:0 4px 12px rgba(16,110,91,.07)}
+.net10-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:5px;flex-wrap:wrap}
+.net10-heading{display:flex;align-items:flex-start;gap:10px;color:#075c4d}
+.net10-icon{display:flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:10px;background:linear-gradient(145deg,#d5faeb,#b8f1df);color:#07866a;flex:none}
+.net10-title{font-size:15px;font-weight:850;line-height:1.3;color:#075c4d}
+.net10-sub{font-size:10px;font-weight:600;color:#5d8179;margin-top:1px}
+.net10-now{display:flex;align-items:center;gap:7px;padding:4px 9px;border:1px solid #c6e5d9;border-radius:10px;background:rgba(255,255,255,.8);color:#14745f}
+.net10-now-label{font-size:10px;font-weight:700}
+.net10-now-value{font-size:16px;font-weight:900;line-height:1;color:#096b58}
+.net10-chart-wrap{overflow-x:auto;padding:3px 1px 1px}
+.net10-chart{display:grid;grid-template-columns:repeat(10,minmax(30px,1fr));gap:clamp(3px,.7vw,8px);align-items:end;min-width:0}
+.net10-col{display:flex;flex-direction:column;align-items:center;min-width:0}
+.net10-value{height:15px;display:flex;align-items:flex-end;justify-content:center;font-size:9px;font-weight:800;color:#126c5a;white-space:nowrap}
+.net10-track{position:relative;width:min(100%,24px);height:72px;margin:2px 0 4px;border-radius:24px;background:linear-gradient(180deg,#d4f8e9 0%,#c5f1e1 100%);overflow:hidden;box-shadow:inset 0 1px 3px rgba(10,105,79,.08)}
+.net10-fill{position:absolute;left:0;right:0;bottom:0;border-radius:24px;background:linear-gradient(180deg,#36c99d 0%,#16ae91 48%,#087e91 100%);box-shadow:inset 0 1px 2px rgba(255,255,255,.3)}
+.net10-fill.next-day{background:linear-gradient(180deg,#ffbf37 0%,#f59e0b 100%);box-shadow:inset 0 1px 2px rgba(255,255,255,.38)}
+.net10-day{font-size:9px;line-height:1.2;font-weight:700;color:#18816b;text-align:center;white-space:nowrap}
+.net10-day.next-day{color:#b86b00;font-weight:850}
+.net10-zero{background:linear-gradient(180deg,#c8eee0,#b4e5d4)}
+@media(max-width:640px){.net10-card{padding:8px 9px}.net10-title{font-size:14px}.net10-chart{gap:2px}.net10-track{height:64px;width:min(100%,20px)}.net10-day{font-size:8px}}
+</style>"""
+
+net10_today = dt.date.today()
+net10_tomorrow = net10_today + dt.timedelta(days=1)
+net10_days = [net10_today + dt.timedelta(days=offset) for offset in range(-8, 2)]
+net10_moves = list_moves()
+net10_rows = []
+for net10_day in net10_days:
+    net10_key = str(net10_day)
+    net10_snapshot = load_snapshot(net10_day)
+    net10_has_data = net10_snapshot is not None
+    net10_pallet_col = find_col(
+        net10_snapshot,
+        ["Pallets Qty", "Pallet Qty", "Palletes"],
+        contains=["pallet"],
+    ) if net10_has_data else None
+    net10_raw = (float(to_num(net10_snapshot[net10_pallet_col]).sum())
+                 if net10_pallet_col else 0.0)
+    net10_in = sum(m["pallets"] for m in net10_moves if m["to"] == net10_key)
+    net10_out = sum(m["pallets"] for m in net10_moves if m["from"] == net10_key)
+    net10_saved_remaining = get_forecast_remaining(net10_key)
+    if net10_saved_remaining is not None:
+        net10_in = net10_saved_remaining
+    net10_value = net_after_moves(net10_raw, net10_in, net10_out, net10_has_data)
+    net10_rows.append((net10_day, net10_value))
+
+net10_max = max((value for _, value in net10_rows), default=0.0)
+net10_months = ["ม.ค.", "ก.พ.", "มี.ค.", "เม.ย.", "พ.ค.", "มิ.ย.",
+                "ก.ค.", "ส.ค.", "ก.ย.", "ต.ค.", "พ.ย.", "ธ.ค."]
+net10_bars = []
+for net10_day, net10_value in net10_rows:
+    net10_is_tomorrow = net10_day == net10_tomorrow
+    net10_height = (net10_value / net10_max * 100) if net10_max > 0 else 0
+    net10_bar_class = "net10-fill next-day" if net10_is_tomorrow else "net10-fill"
+    net10_day_label = ("พรุ่งนี้" if net10_is_tomorrow else "วันนี้" if net10_day == net10_today else f"{net10_day.day:02d} {net10_months[net10_day.month - 1]}")
+    net10_day_class = "net10-day next-day" if net10_is_tomorrow else "net10-day"
+    net10_bars.append(
+        '<div class="net10-col">'
+        f'<div class="net10-value">{num(net10_value)}</div>'
+        f'<div class="net10-track"><div class="{net10_bar_class}" style="height:{net10_height:.1f}%"></div></div>'
+        f'<div class="{net10_day_class}">{net10_day_label}</div>'
+        '</div>'
+    )
+
+net10_html = (
+    '<div class="net10-card">'
+    '<div class="net10-head">'
+    '<div class="net10-heading">'
+    f'<span class="net10-icon">{svg_icon("chart", 21)}</span>'
+    '<div><div class="net10-title">Net Pallets · 10 วันรวมพรุ่งนี้</div>'
+    '<div class="net10-sub">ยอดสุทธิรายวันหลังปรับงานเลื่อน · 8 วันย้อนหลัง + วันนี้ + พรุ่งนี้</div></div>'
+    '</div>'
+    f'<div class="net10-now"><span class="net10-now-label">Net Pallet พรุ่งนี้</span>'
+    f'<span class="net10-now-value">{num(net10_rows[-1][1])}</span></div>'
+    '</div>'
+    '<div class="net10-chart-wrap"><div class="net10-chart">'
+    + ''.join(net10_bars)
+    + '</div></div></div>'
+)
+st.markdown(NET_10D_CSS + net10_html, unsafe_allow_html=True)
+
+
 # Ti / Hi validation
 with menu[4]:
     if ti_col and hi_col:
