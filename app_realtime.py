@@ -2452,14 +2452,14 @@ NET_10D_CSS = """<style>
 .net10-chart-wrap{overflow-x:auto;padding:8px 2px 2px}
 .net10-chart{position:relative;z-index:1;display:grid;grid-template-columns:repeat(10,minmax(42px,1fr));gap:0;align-items:end;min-width:520px}
 .net10-col{display:flex;flex-direction:column;align-items:center;min-width:0}
-.net10-value{height:19px;display:flex;align-items:flex-end;justify-content:center;font-size:11px;font-weight:800;color:#126c5a;white-space:nowrap}
+.net10-value{height:26px;display:flex;align-items:flex-end;justify-content:center;font-size:18px;font-weight:850;color:#126c5a;white-space:nowrap}
 .net10-track{position:relative;width:min(100%,36px);height:104px;margin:3px 0 6px;border-radius:24px;background:linear-gradient(180deg,#d4f8e9 0%,#c5f1e1 100%);overflow:hidden;box-shadow:inset 0 1px 3px rgba(10,105,79,.08)}
-.net10-plot{position:relative;min-width:520px}.net10-trend-line{position:absolute;z-index:3;left:0;right:0;top:22px;width:100%;height:104px;overflow:visible;pointer-events:none}.net10-trend-line polyline{fill:none;stroke:#5145cd;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}.net10-trend-line circle{fill:#5145cd;stroke:#fff;stroke-width:2;vector-effect:non-scaling-stroke}.net10-fill{position:absolute;left:0;right:0;bottom:0;border-radius:24px;background:linear-gradient(180deg,#36c99d 0%,#16ae91 48%,#087e91 100%);box-shadow:inset 0 1px 2px rgba(255,255,255,.3)}
+.net10-plot{position:relative;min-width:520px}.net10-trend-line{position:absolute;z-index:3;left:0;right:0;top:29px;width:100%;height:104px;overflow:visible;pointer-events:none}.net10-trend-line polyline{fill:none;stroke:#5145cd;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}.net10-trend-line circle{fill:#5145cd;stroke:#fff;stroke-width:2;vector-effect:non-scaling-stroke}.net10-fill{position:absolute;left:0;right:0;bottom:0;border-radius:24px;background:linear-gradient(180deg,#36c99d 0%,#16ae91 48%,#087e91 100%);box-shadow:inset 0 1px 2px rgba(255,255,255,.3)}
 .net10-fill.next-day{background:linear-gradient(180deg,#ffbf37 0%,#f59e0b 100%);box-shadow:inset 0 1px 2px rgba(255,255,255,.38)}
 .net10-day{font-size:10px;line-height:1.25;font-weight:700;color:#18816b;text-align:center;white-space:nowrap}
 .net10-day.next-day{color:#b86b00;font-weight:850}
 .net10-zero{background:linear-gradient(180deg,#c8eee0,#b4e5d4)}
-@media(max-width:640px){.net10-card{padding:10px 11px}.net10-title{font-size:16px}.net10-chart{min-width:520px}.net10-track{height:96px}.net10-trend-line{height:96px}}
+@media(max-width:640px){.net10-card{padding:10px 11px}.net10-title{font-size:16px}.net10-chart{min-width:520px}.net10-value{height:23px;font-size:15px}.net10-track{height:96px}.net10-trend-line{top:26px;height:96px}}
 </style>"""
 
 net10_today = dt.date.today()
