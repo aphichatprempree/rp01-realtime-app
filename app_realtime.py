@@ -2440,26 +2440,26 @@ st.markdown(SPACING_CSS, unsafe_allow_html=True)
 # กราฟ Net Pallets ย้อนหลัง 10 วัน (รวมวันปัจจุบัน)
 # ยอดสุทธิรายวันใช้ RP01 และงานเลื่อนเข้า/ออกตามสูตรเดิมของ dashboard
 NET_10D_CSS = """<style>
-.net10-card{background:linear-gradient(145deg,#f3fffb 0%,#edf9f6 100%);border:1px solid #cfe7df;border-radius:14px;padding:9px 13px 8px;margin:6px 0 10px;box-shadow:0 4px 12px rgba(16,110,91,.07)}
-.net10-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:5px;flex-wrap:wrap}
+.net10-card{background:linear-gradient(145deg,#f3fffb 0%,#edf9f6 100%);border:1px solid #cfe7df;border-radius:16px;padding:12px 16px 10px;margin:8px 0 14px;box-shadow:0 5px 16px rgba(16,110,91,.08)}
+.net10-head{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:10px;flex-wrap:wrap}
 .net10-heading{display:flex;align-items:flex-start;gap:10px;color:#075c4d}
-.net10-icon{display:flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:10px;background:linear-gradient(145deg,#d5faeb,#b8f1df);color:#07866a;flex:none}
-.net10-title{font-size:15px;font-weight:850;line-height:1.3;color:#075c4d}
-.net10-sub{font-size:10px;font-weight:600;color:#5d8179;margin-top:1px}
+.net10-icon{display:flex;align-items:center;justify-content:center;width:38px;height:38px;border-radius:12px;background:linear-gradient(145deg,#d5faeb,#b8f1df);color:#07866a;flex:none}
+.net10-title{font-size:17px;font-weight:850;line-height:1.35;color:#075c4d}
+.net10-sub{font-size:11px;font-weight:600;color:#5d8179;margin-top:2px}
 .net10-now{display:flex;align-items:center;gap:7px;padding:4px 9px;border:1px solid #c6e5d9;border-radius:10px;background:rgba(255,255,255,.8);color:#14745f}
-.net10-now-label{font-size:10px;font-weight:700}
-.net10-now-value{font-size:16px;font-weight:900;line-height:1;color:#096b58}
-.net10-chart-wrap{overflow-x:auto;padding:3px 1px 1px}
-.net10-chart{display:grid;grid-template-columns:repeat(10,minmax(30px,1fr));gap:clamp(3px,.7vw,8px);align-items:end;min-width:0}
+.net10-now-label{font-size:12px;font-weight:700}
+.net10-now-value{font-size:20px;font-weight:900;line-height:1;color:#096b58}
+.net10-chart-wrap{overflow-x:auto;padding:8px 2px 2px}
+.net10-chart{position:relative;z-index:1;display:grid;grid-template-columns:repeat(10,minmax(42px,1fr));gap:0;align-items:end;min-width:520px}
 .net10-col{display:flex;flex-direction:column;align-items:center;min-width:0}
-.net10-value{height:15px;display:flex;align-items:flex-end;justify-content:center;font-size:9px;font-weight:800;color:#126c5a;white-space:nowrap}
-.net10-track{position:relative;width:min(100%,24px);height:72px;margin:2px 0 4px;border-radius:24px;background:linear-gradient(180deg,#d4f8e9 0%,#c5f1e1 100%);overflow:hidden;box-shadow:inset 0 1px 3px rgba(10,105,79,.08)}
-.net10-fill{position:absolute;left:0;right:0;bottom:0;border-radius:24px;background:linear-gradient(180deg,#36c99d 0%,#16ae91 48%,#087e91 100%);box-shadow:inset 0 1px 2px rgba(255,255,255,.3)}
+.net10-value{height:19px;display:flex;align-items:flex-end;justify-content:center;font-size:11px;font-weight:800;color:#126c5a;white-space:nowrap}
+.net10-track{position:relative;width:min(100%,36px);height:104px;margin:3px 0 6px;border-radius:24px;background:linear-gradient(180deg,#d4f8e9 0%,#c5f1e1 100%);overflow:hidden;box-shadow:inset 0 1px 3px rgba(10,105,79,.08)}
+.net10-plot{position:relative;min-width:520px}.net10-trend-line{position:absolute;z-index:3;left:0;right:0;top:22px;width:100%;height:104px;overflow:visible;pointer-events:none}.net10-trend-line polyline{fill:none;stroke:#5145cd;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}.net10-trend-line circle{fill:#5145cd;stroke:#fff;stroke-width:2;vector-effect:non-scaling-stroke}.net10-fill{position:absolute;left:0;right:0;bottom:0;border-radius:24px;background:linear-gradient(180deg,#36c99d 0%,#16ae91 48%,#087e91 100%);box-shadow:inset 0 1px 2px rgba(255,255,255,.3)}
 .net10-fill.next-day{background:linear-gradient(180deg,#ffbf37 0%,#f59e0b 100%);box-shadow:inset 0 1px 2px rgba(255,255,255,.38)}
-.net10-day{font-size:9px;line-height:1.2;font-weight:700;color:#18816b;text-align:center;white-space:nowrap}
+.net10-day{font-size:10px;line-height:1.25;font-weight:700;color:#18816b;text-align:center;white-space:nowrap}
 .net10-day.next-day{color:#b86b00;font-weight:850}
 .net10-zero{background:linear-gradient(180deg,#c8eee0,#b4e5d4)}
-@media(max-width:640px){.net10-card{padding:8px 9px}.net10-title{font-size:14px}.net10-chart{gap:2px}.net10-track{height:64px;width:min(100%,20px)}.net10-day{font-size:8px}}
+@media(max-width:640px){.net10-card{padding:10px 11px}.net10-title{font-size:16px}.net10-chart{min-width:520px}.net10-track{height:96px}.net10-trend-line{height:96px}}
 </style>"""
 
 net10_today = dt.date.today()
@@ -2504,20 +2504,38 @@ for net10_day, net10_value in net10_rows:
         '</div>'
     )
 
+net10_trend_values = []
+for net10_index in range(len(net10_rows)):
+    net10_window = [value for _, value in net10_rows[max(0, net10_index - 2):net10_index + 1]]
+    net10_trend_values.append(sum(net10_window) / len(net10_window))
+net10_trend_points = []
+net10_trend_dots = []
+for net10_index, net10_trend_value in enumerate(net10_trend_values):
+    net10_x = (net10_index + 0.5) * 1000 / len(net10_trend_values)
+    net10_y = 98 - (net10_trend_value / net10_max * 88) if net10_max > 0 else 98
+    net10_trend_points.append(f"{net10_x:.1f},{net10_y:.1f}")
+    net10_trend_dots.append(f'<circle cx="{net10_x:.1f}" cy="{net10_y:.1f}" r="4.2"/>')
+net10_trend_svg = (
+    '<svg class="net10-trend-line" viewBox="0 0 1000 104" preserveAspectRatio="none" '
+    'role="img" aria-label="เส้นแนวโน้มเฉลี่ยเคลื่อนที่ 3 วัน">'
+    f'<polyline points="{" ".join(net10_trend_points)}"/>'
+    + ''.join(net10_trend_dots)
+    + '</svg>'
+)
 net10_html = (
     '<div class="net10-card">'
     '<div class="net10-head">'
     '<div class="net10-heading">'
     f'<span class="net10-icon">{svg_icon("chart", 21)}</span>'
     '<div><div class="net10-title">Net Pallets · 10 วันรวมพรุ่งนี้</div>'
-    '<div class="net10-sub">ยอดสุทธิรายวันหลังปรับงานเลื่อน · 8 วันย้อนหลัง + วันนี้ + พรุ่งนี้</div></div>'
+    '<div class="net10-sub">แท่ง = ยอดรายวัน · เส้น = แนวโน้มเฉลี่ยเคลื่อนที่ 3 วัน · ถึงพรุ่งนี้</div></div>'
     '</div>'
     f'<div class="net10-now"><span class="net10-now-label">Net Pallet พรุ่งนี้</span>'
     f'<span class="net10-now-value">{num(net10_rows[-1][1])}</span></div>'
     '</div>'
-    '<div class="net10-chart-wrap"><div class="net10-chart">'
+    '<div class="net10-chart-wrap"><div class="net10-plot">' + net10_trend_svg + '<div class="net10-chart">'
     + ''.join(net10_bars)
-    + '</div></div></div>'
+    + '</div></div></div></div>'
 )
 st.markdown(NET_10D_CSS + net10_html, unsafe_allow_html=True)
 
