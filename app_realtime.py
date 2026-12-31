@@ -1333,16 +1333,29 @@ section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"] labe
   section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"]::before { transition:none; } }
 </style>"""
 
-def app_mode_icon_css():
-    """กำหนดไอคอนในวงกลมของแต่ละโหมด (ปุ่มที่ 1 = ประมาณการรับ, ปุ่มที่ 2 = STK)"""
+def app_mode_icon_css(names=("truck", "box"), base='section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"]'):
+    """กำหนดไอคอนในวงกลมของตัวเลือกแต่ละรายการ"""
     rules = []
-    for i, name in enumerate(["truck", "box"], 1):
+    for i, name in enumerate(names, 1):
         svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#0759c7" stroke-width="2" '
                f'stroke-linecap="round" stroke-linejoin="round">{ICON_PATHS[name]}</svg>')
         data = base64.b64encode(svg.encode()).decode()
-        base = 'section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"]'
         rules.append(f'{base} > *:nth-child({i}) {{ --ic:url("data:image/svg+xml;base64,{data}"); }}')
     return "<style>" + "".join(rules) + "</style>"
+
+def stk_break_card_css():
+    """ใช้รูปแบบแคปซูลของโหมดการทำงานกับตัวเลือก Break สองรายการ"""
+    return (APP_MODE_CARD_CSS
+            .replace('section[data-testid="stSidebar"] .st-key-app_mode_cards',
+                     '[data-testid="stMain"] .st-key-stk_pick_box')
+            .replace('minmax(0,67fr) minmax(0,33fr)', 'minmax(0,1fr) minmax(0,1fr)')
+            .replace('.67', '.5')
+            .replace('.33', '.5')) + """<style>
+[data-testid="stMain"] .st-key-stk_pick_box [role="radiogroup"] label { padding:0 6px !important; }
+[data-testid="stMain"] .st-key-stk_pick_box [role="radiogroup"] label p {
+  white-space:normal !important; text-align:center; line-height:1.25;
+}
+</style>"""
 
 def render_account_panel(me):
     """Sidebar: current user, logout, icon menu, and account management. Returns the menu tabs."""
@@ -1575,24 +1588,15 @@ if app_mode == "STK":
 [data-testid="stMain"] [class*="st-key-stk_break"] [data-testid="stFileUploaderDropzone"] { padding:26px 16px; min-height:130px; justify-content:center; text-align:center;
   background:linear-gradient(160deg,#fbfcff 0%,#eef2ff 100%) !important; box-shadow:inset 0 2px 6px rgba(52,70,150,.10); }
 [data-testid="stMain"] [class*="st-key-stk_break"] [data-testid="stFileUploaderDropzone"]:hover { border-color:#4f5bff !important; background:#f0f3ff !important; }
-/* ตัวเลือก Break (ปุ่มการ์ดแบบเดียวกับแท็บ) */
-[data-testid="stMain"] .st-key-stk_pick_box [role="radiogroup"] { gap:10px; padding:2px 2px 12px; }
-[data-testid="stMain"] .st-key-stk_pick_box [role="radiogroup"] label { margin:0 !important; padding:12px 26px !important; border-radius:14px !important; cursor:pointer;
-  background:linear-gradient(160deg,#fff 0%,#e4eafa 100%) !important; border:2px solid #9aa9d8 !important;
-  box-shadow:0 4px 0 #8697c6, 0 8px 14px rgba(52,70,150,.20), inset 0 2px 0 #fff; transition:transform .12s ease; }
-[data-testid="stMain"] .st-key-stk_pick_box [role="radiogroup"] label:hover { transform:translateY(-2px); }
-[data-testid="stMain"] .st-key-stk_pick_box [role="radiogroup"] label > div:first-child { display:none !important; }
-[data-testid="stMain"] .st-key-stk_pick_box [role="radiogroup"] label p { font-size:16px !important; font-weight:800 !important; color:#1f2b5c !important; margin:0 !important; }
-[data-testid="stMain"] .st-key-stk_pick_box [role="radiogroup"] label:has(input:checked) {
-  background:linear-gradient(160deg,#05071c 0%,#161b63 45%,#3037c4 100%) !important; border-color:#04061a !important;
-  box-shadow:0 4px 0 #0a0d3d, 0 10px 18px rgba(30,35,140,.45), inset 0 2px 0 rgba(255,255,255,.28); }
-[data-testid="stMain"] .st-key-stk_pick_box [role="radiogroup"] label:has(input:checked) p { color:#fff !important; }
 .stk-miss { display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; }
 .stk-miss span { background:#fff1f1; border:1px solid #f08a8a; color:#a51f29; border-radius:999px; padding:3px 12px; font-size:14px; font-weight:700; }
 .stk-empty { border:2px dashed #9aa9d8; border-radius:18px; padding:34px 18px; text-align:center; background:rgba(255,255,255,.65); color:#40508a; font-weight:700; font-size:17px; }
 .stk-empty .big { font-size:44px; line-height:1.2; color:#3037c4; }
 </style>
-""" + SC_CSS, unsafe_allow_html=True)
+""" + SC_CSS + stk_break_card_css() + app_mode_icon_css(
+        ("box", "pallet"),
+        '[data-testid="stMain"] .st-key-stk_pick_box [role="radiogroup"]',
+    ), unsafe_allow_html=True)
 
     saved_dates = list_snapshot_dates()
     if not saved_dates:
