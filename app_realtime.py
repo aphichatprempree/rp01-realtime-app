@@ -1284,25 +1284,25 @@ APP_MODE_CARD_CSS = """<style>
 section[data-testid="stSidebar"] .st-key-app_mode_cards [data-testid="stElementContainer"],
 section[data-testid="stSidebar"] .st-key-app_mode_cards [data-testid="stRadio"] { width:100% !important; }
 section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"] {
-  position:relative; isolation:isolate; display:grid !important; grid-template-columns:minmax(0,62fr) minmax(0,38fr);
-  gap:0 !important; width:100%; padding:6px; box-sizing:border-box; border-radius:22px;
+  position:relative; isolation:isolate; display:grid !important; grid-template-columns:minmax(0,67fr) minmax(0,33fr);
+  gap:0 !important; width:100%; padding:6px; box-sizing:border-box; border-radius:28px;
   background:linear-gradient(180deg,#ffffff,#e8f4fd); border:1px solid #a9d8f2;
   box-shadow:0 8px 18px rgba(7,89,199,.18), inset 0 2px 0 #fff;
 }
 /* แถบสีที่เลื่อนไปมา */
 section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"]::before {
-  content:""; position:absolute; z-index:-1; top:6px; bottom:6px; left:6px; width:calc((100% - 12px) * .62); border-radius:17px;
+  content:""; position:absolute; z-index:-1; top:6px; bottom:6px; left:6px; width:calc((100% - 12px) * .67); border-radius:22px;
   background:linear-gradient(135deg,#0759c7,#08a7e5 60%,#35d6f0);
   box-shadow:0 7px 16px rgba(8,167,229,.50), inset 0 2px 0 rgba(255,255,255,.45), inset 0 -3px 6px rgba(3,50,120,.30);
   transition:left .35s cubic-bezier(.3,1.3,.6,1), width .35s ease;
 }
 section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"]:has(> *:nth-child(2) input:checked)::before {
-  left:calc(6px + (100% - 12px) * .62); width:calc((100% - 12px) * .38);
+  left:calc(6px + (100% - 12px) * .67); width:calc((100% - 12px) * .33);
 }
 section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"] > * { min-width:0; margin:0 !important; }
 section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"] label {
-  width:100%; height:46px; margin:0 !important; padding:0 !important; box-sizing:border-box; cursor:pointer;
-  display:flex !important; flex-direction:row; align-items:center; justify-content:center; gap:5px;
+  width:100%; height:64px; margin:0 !important; padding:0 !important; box-sizing:border-box; cursor:pointer;
+  display:flex !important; flex-direction:row; align-items:center; justify-content:center; gap:6px;
   background:transparent !important; border:0 !important;
 }
 /* ซ่อนวงกลม radio เดิม (รองรับ Streamlit ทั้งรุ่นเก่าและใหม่) */
@@ -1312,7 +1312,7 @@ section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"] labe
 }
 section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"] label > div { margin:0 !important; padding:0 !important; }
 section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"] label p {
-  margin:0 !important; font-size:13px !important; font-weight:700 !important; white-space:nowrap;
+  margin:0 !important; font-size:15px !important; font-weight:700 !important; white-space:nowrap;
   color:#23416c !important; -webkit-text-fill-color:#23416c !important;
 }
 section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"] label:has(input:checked) p {
@@ -1320,14 +1320,14 @@ section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"] labe
 }
 /* วงกลมไอคอน */
 section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"] label::before {
-  content:""; flex:none; width:26px; height:26px; border-radius:50%;
-  background:#d6eefb var(--ic) center/17px 17px no-repeat;
+  content:""; flex:none; width:32px; height:32px; border-radius:50%;
+  background:#d6eefb var(--ic) center/21px 21px no-repeat;
 }
 section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"] label:has(input:checked)::before {
   background-color:#fff; box-shadow:0 2px 6px rgba(3,50,120,.30);
 }
 section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"] label:has(input:focus-visible) {
-  outline:2px solid #0759c7; border-radius:17px;
+  outline:2px solid #0759c7; border-radius:22px;
 }
 @media (prefers-reduced-motion:reduce) {
   section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"]::before { transition:none; } }
