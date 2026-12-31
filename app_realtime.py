@@ -1350,12 +1350,14 @@ def stk_break_card_css():
                      '[data-testid="stMain"] .st-key-stk_pick_box')
             .replace('minmax(0,67fr) minmax(0,33fr)', 'minmax(0,1fr) minmax(0,1fr)')
             .replace('.67', '.5')
-            .replace('.33', '.5')) + """<style>
+            .replace('.33', '.5')
+            .replace('</style>', """
+/* ปรับข้อความให้พอดีกับปุ่ม */
 [data-testid="stMain"] .st-key-stk_pick_box [role="radiogroup"] label { padding:0 6px !important; }
 [data-testid="stMain"] .st-key-stk_pick_box [role="radiogroup"] label p {
   white-space:normal !important; text-align:center; line-height:1.25;
 }
-</style>"""
+</style>"""))
 
 def render_account_panel(me):
     """Sidebar: current user, logout, icon menu, and account management. Returns the menu tabs."""
@@ -1593,10 +1595,13 @@ if app_mode == "STK":
 .stk-empty { border:2px dashed #9aa9d8; border-radius:18px; padding:34px 18px; text-align:center; background:rgba(255,255,255,.65); color:#40508a; font-weight:700; font-size:17px; }
 .stk-empty .big { font-size:44px; line-height:1.2; color:#3037c4; }
 </style>
-""" + SC_CSS + stk_break_card_css() + app_mode_icon_css(
+""", unsafe_allow_html=True)
+    st.markdown(SC_CSS, unsafe_allow_html=True)
+    st.html(stk_break_card_css())
+    st.html(app_mode_icon_css(
         ("box", "pallet"),
         '[data-testid="stMain"] .st-key-stk_pick_box [role="radiogroup"]',
-    ), unsafe_allow_html=True)
+    ))
 
     saved_dates = list_snapshot_dates()
     if not saved_dates:
