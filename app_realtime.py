@@ -1279,66 +1279,69 @@ def tab_icon_css():
         rules.append(f'section[data-testid="stSidebar"] [role="tab"]:nth-of-type({i}) p {{ --ic:url("data:image/svg+xml;base64,{data}"); }}')
     return "<style>" + "".join(rules) + "</style>"
 
-# การ์ดใหญ่ของ "โหมดการทำงาน": ไล่สีดำ→น้ำเงิน มีขอบ แสงเงานูน กดแล้วยุบ + ไอคอนเหนือชื่อ
+# ปุ่มสลับ "โหมดการทำงาน" แบบแคปซูล ไอคอนในวงกลม แถบสีฟ้าเลื่อนตามโหมดที่เลือก
 APP_MODE_CARD_CSS = """<style>
+section[data-testid="stSidebar"] .st-key-app_mode_cards [data-testid="stElementContainer"],
+section[data-testid="stSidebar"] .st-key-app_mode_cards [data-testid="stRadio"] { width:100% !important; }
 section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"] {
-  display:grid !important; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px !important; width:100%;
-  padding-bottom:8px;
+  position:relative; isolation:isolate; display:grid !important; grid-template-columns:minmax(0,62fr) minmax(0,38fr);
+  gap:0 !important; width:100%; padding:6px; box-sizing:border-box; border-radius:22px;
+  background:linear-gradient(180deg,#ffffff,#e8f4fd); border:1px solid #a9d8f2;
+  box-shadow:0 8px 18px rgba(7,89,199,.18), inset 0 2px 0 #fff;
 }
+/* แถบสีที่เลื่อนไปมา */
+section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"]::before {
+  content:""; position:absolute; z-index:-1; top:6px; bottom:6px; left:6px; width:calc((100% - 12px) * .62); border-radius:17px;
+  background:linear-gradient(135deg,#0759c7,#08a7e5 60%,#35d6f0);
+  box-shadow:0 7px 16px rgba(8,167,229,.50), inset 0 2px 0 rgba(255,255,255,.45), inset 0 -3px 6px rgba(3,50,120,.30);
+  transition:left .35s cubic-bezier(.3,1.3,.6,1), width .35s ease;
+}
+section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"]:has(> *:nth-child(2) input:checked)::before {
+  left:calc(6px + (100% - 12px) * .62); width:calc((100% - 12px) * .38);
+}
+section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"] > * { min-width:0; margin:0 !important; }
 section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"] label {
-  min-height:104px; margin:0 !important; padding:12px 6px !important; box-sizing:border-box;
-  display:flex !important; flex-direction:column; align-items:center; justify-content:center; gap:6px; text-align:center;
-  cursor:pointer; color:#1f2b5c;
-  background:linear-gradient(160deg,#ffffff 0%,#e4eafa 55%,#c3cff0 100%) !important;
-  border:2px solid #7f90c4 !important; border-radius:16px !important;
-  box-shadow:0 6px 0 #8697c6, 0 12px 20px rgba(52,70,150,.30),
-             inset 0 2px 0 rgba(255,255,255,.95), inset 0 -4px 8px rgba(52,70,150,.18);
-  transition:transform .12s ease, box-shadow .12s ease, border-color .12s ease;
+  width:100%; height:46px; margin:0 !important; padding:0 !important; box-sizing:border-box; cursor:pointer;
+  display:flex !important; flex-direction:row; align-items:center; justify-content:center; gap:5px;
+  background:transparent !important; border:0 !important;
 }
-section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"] label:hover {
-  transform:translateY(-2px); border-color:#4f5bff !important;
+/* ซ่อนวงกลม radio เดิม (รองรับ Streamlit ทั้งรุ่นเก่าและใหม่) */
+section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"] label > div:first-child:not(:has(p)),
+section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"] label > div > div:first-child:not(:has(p)):not(p) {
+  display:none !important;
 }
-section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"] label:active {
-  transform:translateY(4px);
-  box-shadow:0 2px 0 #8697c6, inset 0 3px 8px rgba(40,55,120,.30);
-}
-section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"] label:has(input:checked) {
-  background:linear-gradient(160deg,#05071c 0%,#161b63 40%,#3037c4 75%,#5766ff 100%) !important;
-  border-color:#04061a !important; color:#fff;
-  box-shadow:0 6px 0 #0a0d3d, 0 14px 24px rgba(30,35,140,.55),
-             inset 0 2px 0 rgba(255,255,255,.30), inset 0 -5px 10px rgba(0,0,0,.45);
-}
-section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"] label:has(input:checked):active {
-  box-shadow:0 2px 0 #0a0d3d, inset 0 3px 8px rgba(0,0,0,.55);
-}
-/* ซ่อนวงกลม radio เดิม ให้เหลือแต่การ์ด */
-section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"] label > div:first-child, section[data-testid="stSidebar"] .st-key-app_mode_cards [data-baseweb="radio"] > div:first-child { display:none !important; }
+section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"] label > div { margin:0 !important; padding:0 !important; }
 section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"] label p {
-  font-weight:800 !important; font-size:15px !important; margin:0 !important;
-  color:#1f2b5c !important; -webkit-text-fill-color:#1f2b5c !important;
+  margin:0 !important; font-size:13px !important; font-weight:700 !important; white-space:nowrap;
+  color:#23416c !important; -webkit-text-fill-color:#23416c !important;
 }
-section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"] label:has(input:checked) p,
-section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"] label:has(input:checked) * {
-  color:#fff !important; -webkit-text-fill-color:#fff !important;
+section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"] label:has(input:checked) p {
+  color:#fff !important; -webkit-text-fill-color:#fff !important; text-shadow:0 1px 2px rgba(3,40,100,.45);
 }
-/* ไอคอนเหนือชื่อ (ตามสีตัวอักษร) */
+/* วงกลมไอคอน */
 section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"] label::before {
-  content:""; display:block; width:32px; height:32px; background:#1f2b5c;
-  -webkit-mask:var(--ic) center/contain no-repeat; mask:var(--ic) center/contain no-repeat;
+  content:""; flex:none; width:26px; height:26px; border-radius:50%;
+  background:#d6eefb var(--ic) center/17px 17px no-repeat;
 }
-section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"] label:has(input:checked)::before { background:#fff; }
+section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"] label:has(input:checked)::before {
+  background-color:#fff; box-shadow:0 2px 6px rgba(3,50,120,.30);
+}
+section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"] label:has(input:focus-visible) {
+  outline:2px solid #0759c7; border-radius:17px;
+}
+@media (prefers-reduced-motion:reduce) {
+  section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"]::before { transition:none; } }
 </style>"""
 
 def app_mode_icon_css():
-    """กำหนดไอคอนของการ์ดโหมดแต่ละใบ (ใบที่ 1 = ประมาณการรับ, ใบที่ 2 = STK)"""
+    """กำหนดไอคอนในวงกลมของแต่ละโหมด (ปุ่มที่ 1 = ประมาณการรับ, ปุ่มที่ 2 = STK)"""
     rules = []
     for i, name in enumerate(["truck", "box"], 1):
-        svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2" '
+        svg = ('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#0759c7" stroke-width="2" '
                f'stroke-linecap="round" stroke-linejoin="round">{ICON_PATHS[name]}</svg>')
         data = base64.b64encode(svg.encode()).decode()
         base = 'section[data-testid="stSidebar"] .st-key-app_mode_cards [role="radiogroup"]'
-        decl = f'{{ --ic:url("data:image/svg+xml;base64,{data}"); }}'
-        rules.append(f'{base} > label:nth-of-type({i})::before, {base} > *:nth-child({i}) label::before {decl}')
+        rules.append(f'{base} > *:nth-child({i}) {{ --ic:url("data:image/svg+xml;base64,{data}"); }}')
     return "<style>" + "".join(rules) + "</style>"
 
 def render_account_panel(me):
