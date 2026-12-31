@@ -9,7 +9,6 @@ import re
 import html
 import hashlib
 import hmac
-import numbers
 import pickle
 import threading
 import time
@@ -39,7 +38,6 @@ PMA_TYPE_MAP = {1: 'Fresh RTE Food', 2: 'Fresh RTE Food', 3: 'Fresh RTE Food', 5
 # ------------------------- Icons --------------------------
 # Line icons from Lucide (https://lucide.dev), ISC License
 ICON_PATHS = {
-    'sparkles': '<path d="M9.94 14.06 8 20l-1.94-5.94L0 12l6.06-2.06L8 4l1.94 5.94L16 12z" transform="translate(3 0)" /> <path d="M19 3v4" /> <path d="M21 5h-4" /> <path d="M19 17v4" /> <path d="M21 19h-4" />',
     'folder': '<path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" /> <path d="M12 10v6" /> <path d="m9 13 3-3 3 3" />',
     'cal': '<path d="M8 2v3" /> <path d="M16 2v3" /> <rect x="3" y="3" width="18" height="18" rx="2" /> <path d="M3 9h18" /> <path d="M8 13h.01" /> <path d="M12 13h.01" /> <path d="M16 13h.01" /> <path d="M8 17h.01" /> <path d="M12 17h.01" /> <path d="M16 17h.01" />',
     'filter': '<path d="M10 5H3" /> <path d="M12 19H3" /> <path d="M14 3v4" /> <path d="M16 17v4" /> <path d="M21 12h-9" /> <path d="M21 19h-5" /> <path d="M21 5h-7" /> <path d="M8 10v4" /> <path d="M8 12H3" />',
@@ -128,9 +126,6 @@ def net_card(total, night_pct, morning_pct):
             f'<span style="width:{morning_pct:.1f}%;background:linear-gradient(90deg,#f59e0b,#ea580c)"></span></div>'
             f'<div class="shift-sub net-leg"><span>Night {night_pct:.1f}%</span><span>Morning {morning_pct:.1f}%</span></div>'
             f'</div></div>')
-
-def icon_tile(name, c1, c2):
-    return (f'<span class="ic-tile" style="background:linear-gradient(145deg,{c1},{c2})">{svg_icon(name, 22)}</span>')
 
 # ------------------------- CSS --------------------------
 st.markdown("""
@@ -273,34 +268,14 @@ section[data-testid="stSidebar"] [data-testid="stDataFrame"] { background:#fff!i
 .kpi-label {font-size:14px;font-weight:700;color:#23416c;}
 .kpi-value {font-size:clamp(23px,2vw,32px);font-weight:800;color:#071d4a;line-height:1.35;}
 .kpi-note {font-size:12px;font-weight:700;color:#07843d;}
-.kpi.night { background:radial-gradient(circle at 15% 20%, rgba(129,140,248,.35), transparent 40%),radial-gradient(circle at 85% 80%, rgba(168,85,247,.35), transparent 45%),linear-gradient(135deg,#172554 0%,#312e81 50%,#581c87 100%); border:2px solid #818cf8; box-shadow:0 0 15px rgba(124,58,237,.45); }
-.kpi.night .kpi-label {color:#e0e7ff;}.kpi.night .kpi-value {color:#fff;text-shadow:0 0 12px #a78bfa;}.kpi.night .kpi-note {color:#c4b5fd;}
-.kpi.night .ic-tile {background:linear-gradient(145deg,#a59cff 0%,#7767e8 46%,#4b35aa 100%) !important;box-shadow:0 7px 16px rgba(53,38,150,.30),inset 0 1px 2px rgba(255,255,255,.42);}
-.kpi.morning { background:radial-gradient(circle at 15% 15%,rgba(255,255,255,.95),transparent 38%),radial-gradient(circle at 85% 85%,rgba(251,146,60,.25),transparent 45%),linear-gradient(135deg,#fff7ed 0%,#ffedd5 40%,#fed7aa 75%,#fef3c7 100%); border:2px solid #f59e0b; box-shadow:0 5px 15px rgba(245,158,11,.22),inset 0 1px 5px rgba(255,255,255,.9); }
-.kpi.morning .kpi-label,.kpi.morning .kpi-value {color:#9a3412;font-weight:900;}.kpi.morning .kpi-note {color:#c2410c;font-weight:800;}
-.kpi.morning .ic-tile {background:linear-gradient(145deg,#ffd27a 0%,#ffad42 46%,#ee7417 100%) !important;box-shadow:0 7px 16px rgba(180,83,9,.24),inset 0 1px 2px rgba(255,255,255,.48);}
-.panel { background:#fff;border:1px solid #c6d0f1;border-radius:16px;box-shadow:0 6px 16px rgba(52,70,150,.16);overflow:hidden;margin:7px 0 14px; }
-.panel-head {padding:9px 15px;color:#fff;font-size:19px;font-weight:800;background:linear-gradient(90deg,#2d36c4,#5b6cff);}
-.panel-head.cyan {background:linear-gradient(90deg,#078acb,#08b5e9);}.panel-head.green {background:linear-gradient(90deg,#087b4c,#13b76e);}.panel-head.purple {background:linear-gradient(90deg,#6840bb,#a46de9);}
-.panel-body {padding:12px;}
-.notice {border-radius:12px;padding:15px;text-align:center;font-weight:700;border:2px solid #ff7777;background:linear-gradient(145deg,#fff1f1,#ffdede);color:#a51f29;}
-.notice.ok {border-color:#27b76a;background:linear-gradient(145deg,#effff4,#d7ffe4);color:#12663a;}
 .small-muted {color:#64748b;font-size:12px;}
 div[data-testid="stMetric"] {background:#fff;border:1px solid #c8dcf4;border-radius:12px;padding:10px 13px;box-shadow:0 3px 9px #174b8515;}
 div[data-testid="stMetric"] label {font-weight:700;color:#28456e!important;}div[data-testid="stMetricValue"] {font-weight:800;color:#08275b;}
 .stButton button,.stDownloadButton button {border-radius:10px!important;font-weight:700!important;min-height:42px;}
 div[data-testid="stDataFrame"] {border:1px solid #c4d9f1;border-radius:9px;overflow:hidden;}
 hr {border-color:#c7ddf5;}
-/* Big-font HTML tables (DCSBx / DCSB / Special Suppliers / PMA TYP) */
-/* Same size as the original st.dataframe (rows 35px, full width) — only the font is bigger */
-.big-tbl-wrap { overflow:auto; border:1px solid #c4d9f1; border-radius:9px; background:#fff; }
-.big-tbl { width:100%; table-layout:fixed; border-collapse:collapse; font-size:18px; }
-.big-tbl th, .big-tbl td { height:35px; padding:0 8px; line-height:35px; box-sizing:border-box;
   white-space:nowrap; overflow:hidden; text-overflow:ellipsis; text-align:center; }
-.big-tbl th { position:sticky; top:0; z-index:1; background:#f0f3fa; color:#10234b; font-weight:800; font-size:17px;
   border-bottom:1px solid #c4d9f1; }
-.big-tbl td { color:#071d4a; font-weight:600; border-bottom:1px solid #e9eef7; }
-.big-tbl tbody tr:hover { background:#eef2ff; }
 @media print { section[data-testid="stSidebar"],button,.stDownloadButton {display:none!important;} .stApp {background:#fff!important;} }
 </style>
 """, unsafe_allow_html=True)
@@ -460,18 +435,6 @@ def migrate_db():
 def now_iso():
     return dt.datetime.now().isoformat(timespec="seconds")
 
-def get_window_time(vendor_id):
-    """Return the stored supplier window or a manual setup prompt."""
-    v_id = str(vendor_id).strip()
-    with ENGINE.connect() as con:
-        row = con.execute(
-            text("SELECT vendor_name, window_time FROM vendor_window_time WHERE vendor_id = :v"),
-            {"v": v_id},
-        ).fetchone()
-    if row:
-        return {"vendor_name": row[0], "window_time": row[1]}
-    return {"vendor_name": "New Supplier (กรุณาตั้งค่า Manual ด้านล่าง)", "window_time": "N/A"}
-
 def init_move_db():
     """ตารางงานเลื่อน: 1 รายการ = ย้ายยอดจากวันหนึ่งไปอีกวัน (ย้ายข้อมูลเก่ามาให้ครั้งเดียว)"""
     with ENGINE.begin() as con:
@@ -609,42 +572,6 @@ def fmt_date(date_value):
     except Exception:
         return str(date_value)
 
-def section(title, color=""):
-    st.markdown(f'<div class="panel"><div class="panel-head {color}">{title}</div><div class="panel-body">', unsafe_allow_html=True)
-
-def section_end():
-    st.markdown("</div></div>", unsafe_allow_html=True)
-
-def _fmt_cell(v):
-    if v is None or (isinstance(v, float) and pd.isna(v)):
-        return ""
-    if isinstance(v, numbers.Integral) and not isinstance(v, bool):
-        return f"{int(v):,}"
-    if isinstance(v, numbers.Real):
-        v = float(v)
-        if pd.isna(v):
-            return ""
-        return f"{v:,.0f}" if v.is_integer() else f"{v:,.2f}"
-    return str(v)
-
-def big_table(frame, max_height=None):
-    """ตาราง HTML ตัวอักษรใหญ่ (ใช้แทน st.dataframe)"""
-    head = "".join(f"<th>{html.escape(str(c))}</th>" for c in frame.columns)
-    if frame.empty:
-        body = f'<tr><td colspan="{max(len(frame.columns), 1)}">ไม่มีข้อมูล</td></tr>'
-    else:
-        body = "".join(
-            "<tr>" + "".join(f'<td title="{html.escape(_fmt_cell(v))}">{html.escape(_fmt_cell(v))}</td>' for v in row) + "</tr>"
-            for row in frame.itertuples(index=False)
-        )
-    style = f"max-height:{max_height}px;" if max_height else ""
-    st.markdown(
-        f'<div class="big-tbl-wrap" style="{style}"><table class="big-tbl">'
-        f'<thead><tr>{head}</tr></thead><tbody>{body}</tbody></table></div>',
-        unsafe_allow_html=True,
-    )
-
-
 # ---------- การ์ดตารางสรุป (สไตล์เดียวกับ "Pallets ตาม PMA TYP") ใช้ร่วมกันทั้งหน้าประมาณการรับและ STK ----------
 SC_CSS = (
     "<style>"
@@ -660,7 +587,6 @@ SC_CSS = (
     ".sc th:first-child,.sc td:first-child{text-align:left;padding-left:12px}"
     ".sc small{display:block;font-size:14px;color:#475569;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}"
     ".sc tr.sum td{font-weight:800;background:#eef2ff}"
-    ".sc-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(480px,100%),1fr));gap:12px;margin:12px 0;align-items:start}"
     "</style>"
 )
 
@@ -867,12 +793,6 @@ def ui_save(user_key_value, state_key, value):
             """), {"u": user_key_value, "k": state_key, "v": value, "t": now_iso()})
     except Exception:
         pass
-
-def stk_ack(report_date, mode_key):
-    with ENGINE.begin() as con:
-        con.execute(text("UPDATE stk_rows SET acked=1 WHERE report_date=:d AND mode_key=:m"),
-                    {"d": str(report_date), "m": mode_key})
-
 
 # ------------------- Login / User management -------------------
 # Default account: created only when the user table is empty.
@@ -1296,13 +1216,12 @@ DEPTH_CSS = """<style>
   --d-head: inset 0 2px 0 rgba(255,255,255,.35), inset 0 -4px 8px rgba(10,20,80,.25);
 }
 /* นูน: การ์ดและแผง */
-.kpi, .sc, .panel, .pp-card, div[data-testid="stMetric"],
+.kpi, .sc, .pp-card, div[data-testid="stMetric"],
 section[data-testid="stSidebar"] [data-testid="stForm"],
 section[data-testid="stSidebar"] [role="tablist"] [role="tab"] { box-shadow:var(--d-raise) !important; }
 .kpi, section[data-testid="stSidebar"] [role="tablist"] [role="tab"] { transition:transform .15s ease; }
 .kpi:hover, section[data-testid="stSidebar"] [role="tablist"] [role="tab"]:hover { transform:translateY(-3px); }
-.kpi.night { box-shadow:0 12px 24px rgba(60,30,140,.45), inset 0 2px 0 rgba(255,255,255,.30), inset 0 -4px 8px rgba(0,0,0,.35) !important; }
-.sc-head, .panel-head, .hero, .pp-head { box-shadow:var(--d-head), 0 4px 10px rgba(30,45,110,.18); }
+.sc-head, .hero, .pp-head { box-shadow:var(--d-head), 0 4px 10px rgba(30,45,110,.18); }
 .sc-badge { box-shadow:0 3px 6px rgba(10,20,80,.28), inset 0 -2px 3px rgba(52,70,150,.18); }
 /* เว้า: หัวตาราง แถวรวม ช่องกรอก เมนูที่เลือก */
 .sc th, .sc tr.sum td, .pp-card .pp-well { box-shadow:inset 0 2px 5px rgba(40,55,120,.14); }
@@ -2057,33 +1976,6 @@ with st.sidebar.expander("VLOOKUP PO งานเลื่อนส่งกั�
     lookup_clicked = st.button("VLOOKUP กับ RP01", icon=":material/search:", key="lookup_postpone_po_btn")
     if lookup_clicked:
         st.session_state["lookup_postpone_po_pending"] = lookup_text
-    # คำนวณและแสดงผลหลังจากโหลด df/คอลัมน์ RP01 เสร็จแล้วด้านล่างเท่านั้น
-    if False:
-        lookup_pos = [clean_po(pd.Series([x.strip()])).iloc[0] for x in lookup_text.splitlines() if x.strip()]
-        stored = list_postpone_po(to_date=str(selected_date))
-        original_map = {}
-        for row in stored:
-            original_map[row["po"]] = original_map.get(row["po"], 0) + row["pallets"]
-        rp = pd.DataFrame({"PO": lookup_pos})
-        data_ready = bool(globals().get("has_data", False))
-        source_df = globals().get("df")
-        source_po_col = globals().get("po_col")
-        source_pallet_col = globals().get("pallet_col")
-        if data_ready and source_df is not None and source_po_col and source_pallet_col:
-            source = source_df.copy()
-            source["PO"] = clean_po(source[source_po_col])
-            source["ยอดสุทธิ RP01"] = to_num(source[source_pallet_col])
-            found = source.groupby("PO", as_index=False)["ยอดสุทธิ RP01"].sum()
-            rp = rp.merge(found, on="PO", how="left")
-        else:
-            rp["ยอดสุทธิ RP01"] = 0.0
-        rp["ยอดสุทธิ RP01"] = rp["ยอดสุทธิ RP01"].fillna(0.0)
-        rp["ยอดงานเลื่อนเดิม"] = rp["PO"].map(original_map).fillna(0.0)
-        rp["ยอดที่ Verify แล้ว"] = (rp["ยอดงานเลื่อนเดิม"] - rp["ยอดสุทธิ RP01"]).clip(lower=0)
-        rp["ยอดคงเหลือ"] = rp["ยอดสุทธิ RP01"]
-        rp["สถานะ"] = rp["ยอดคงเหลือ"].map(lambda x: "✅ ตรวจครบ" if x <= 0 else "⏳ เหลือค้าง")
-        st.dataframe(rp, use_container_width=True, hide_index=True)
-        st.metric("ยอดคงเหลืองานเลื่อนรวม", f"{rp['ยอดคงเหลือ'].sum():,.0f} pallets")
 
 with menu[3]:
     st.markdown("### ↑ เลื่อนส่ง · ปรับยอดประมาณการปลายทาง")
@@ -2135,6 +2027,9 @@ with menu[3]:
             for po_value, original in entries:
                 save_postpone_po(po_source_date, po_target_date, po_value, original)
             check = df.copy() if has_data else pd.DataFrame(columns=["_PO_CHECK", "_PALLET_CHECK"])
+            # ปุ่มนี้ทำงานก่อนส่วน Main Dashboard จึงต้องหาคอลัมน์ RP01 ตรงนี้เอง
+            po_col = find_col(df, ["P/O","PO","Purchase Order"], contains=["purchaseorder","pono"])
+            pallet_col = find_col(df, ["Pallets Qty","Pallet Qty","Palletes"], contains=["pallet"])
             if has_data and po_col and pallet_col:
                 check["_PO_CHECK"] = clean_po(check[po_col])
                 check["_PALLET_CHECK"] = to_num(check[pallet_col])
@@ -2166,9 +2061,6 @@ SPACING_CSS = """<style>
 [data-testid="stMain"] [data-testid="stHorizontalBlock"] { gap:12px; }
 [data-testid="stMain"] [data-testid="stElementContainer"]:has(> [data-testid="stMarkdown"] style:only-child) { display:none; }
 .hero { padding:20px 24px; margin-bottom:18px; }
-.ic-tile { display:flex; width:34px; height:34px; margin:0 auto 4px; border:0 !important; border-radius:50%; align-items:center; justify-content:center; color:#fff; box-shadow:0 6px 14px rgba(30,45,110,.20), inset 0 1px 2px rgba(255,255,255,.48); position:relative; overflow:hidden; }
-.ic-tile::after { content:""; position:absolute; inset:0; border-radius:inherit; background:linear-gradient(135deg,rgba(255,255,255,.30),transparent 48%,rgba(0,0,0,.12)); pointer-events:none; }
-.ic-tile svg { position:relative; z-index:1; filter:drop-shadow(0 1px 1px rgba(0,0,0,.16)); }
 .kpi { box-sizing:border-box; height:142px; min-height:0; padding:8px 5px; display:flex; flex-direction:column; justify-content:center; gap:2px; margin-bottom:8px; }
 .kpi-label, .kpi-note { line-height:1.4; }
 .pp-card { margin:4px 0 18px !important; }
@@ -2178,7 +2070,6 @@ SPACING_CSS = """<style>
 .sc th, .sc td { padding:8px !important; }
 .sc th:first-child, .sc td:first-child { padding-left:16px !important; }
 .sc th:last-child, .sc td:last-child { padding-right:16px !important; }
-.sc-two { gap:16px !important; margin:16px 0 !important; }
 </style>"""
 
 # ---------------------- Main Dashboard -------------------
@@ -2491,7 +2382,6 @@ NET_10D_CSS = """<style>
 .net10-fill.next-day{background:linear-gradient(180deg,#ffbf37 0%,#f59e0b 100%);box-shadow:inset 0 1px 2px rgba(255,255,255,.38)}
 .net10-day{font-size:10px;line-height:1.25;font-weight:700;color:#18816b;text-align:center;white-space:nowrap}
 .net10-day.next-day{color:#b86b00;font-weight:850}
-.net10-zero{background:linear-gradient(180deg,#c8eee0,#b4e5d4)}
 @media(max-width:640px){.net10-card{padding:10px 11px}.net10-title{font-size:16px}.net10-chart{min-width:520px}.net10-value{height:23px;font-size:15px}.net10-track{height:96px}.net10-trend-line{top:26px;height:96px}}
 </style>"""
 
