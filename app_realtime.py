@@ -14,6 +14,7 @@ import pickle
 import threading
 import time
 import secrets
+from collections import Counter
 import streamlit.components.v1 as components
 
 # =========================================================
@@ -1726,6 +1727,9 @@ if app_mode == "STK":
             lookup_cols.insert(0, item_code_col)
         lookup_keys = {column: stk_df[column].map(stk_match_code) for column in lookup_cols}
         rows, found_items, missing = [], set(), []
+        # Item ซ้ำ = Item เดียวกันอยู่ในรายการที่นำเข้ามากกว่า 1 ครั้ง (เทียบหลังเติม 0 ครบ 7 หลัก ไม่สนตัวพิมพ์เล็ก/ใหญ่)
+        item_counts = Counter(stk_match_code(code) for code, _ in entries)
+        dup_keys = {key for key, count in item_counts.items() if count > 1}
         for item_code, line_qty in entries:
             item_key = stk_match_code(item_code)
             match_mask = pd.Series(False, index=stk_df.index)
@@ -1746,21 +1750,50 @@ if app_mode == "STK":
         # เรียงเลข PO จากน้อยไปมากเสมอ (ลำดับเดิมของแถวที่ PO เท่ากันจะคงไว้)
         rows.sort(key=lambda r: stk_po_sort_key(r["po"]))
         # ข้อมูลใหม่ = แถวที่เพิ่งเข้ามาใน RP01 ของ Item ที่ติดตามไว้ และยังไม่กดรับทราบ
-        new_keys = stk_sync_rows(stk_date, key_prefix, [(r["key"], r["item_key"]) for r in rows],
+        # จำ Item ทุกตัวในรายการ STK ไว้ด้วย แม้รอบนี้ยังไม่พบใน RP01 (เข้ามารอบหลังจะได้ติดป้าย "ใหม่")
+        listed = [(f"__listed__|{k}", k) for k in item_counts]
+        new_keys = stk_sync_rows(stk_date, key_prefix,
+                                 [(r["key"], r["item_key"]) for r in rows] + listed,
                                  snapshot_version(stk_date))
         for r in rows:
             r["new"] = r["key"] in new_keys
+            r["dup"] = r["item_key"] in dup_keys
         total_qty = sum(r["qty"] for r in rows)
         table_rows = [([html.escape(r["vc"]) + (' <span class="stk-new">ใหม่</span>' if r["new"] else ""),
                         html.escape(r["vn"]), html.escape(r["po"]),
-                        html.escape(str(r["item"])), num(r["qty"])], "new" if r["new"] else "") for r in rows]
+                        html.escape(str(r["item"])) + (
+                            f' <span class="stk-dup">ซ้ำ ×{item_counts[r["item_key"]]}</span>' if r["dup"] else ""),
+                        num(r["qty"])],
+                       " ".join(c for c in ("new", "dup") if r[c])) for r in rows]
         new_count = sum(1 for r in rows if r["new"])
         badge = (f"{num(len(rows))} รายการ · STK {num(total_qty)}" if rows else "") + (
-            f" · ใหม่ {num(new_count)}" if new_count else "")
+            f" · ใหม่ {num(new_count)}" if new_count else "") + (
+            f" · ซ้ำ {num(len(dup_keys))} Item" if dup_keys else "")
+        # กล่องเตือนสรุปว่า Item ไหนซ้ำ (รวม Item ที่ไม่พบใน RP01 ด้วย)
+        if dup_keys:
+            chips = []
+            for key in item_counts:
+                if key not in dup_keys:
+                    continue
+                same = [(code, qty) for code, qty in entries if stk_match_code(code) == key]
+                qty_text = " + ".join(num(qty) for _, qty in same)
+                not_found = "" if key in found_items else " · ไม่พบใน RP01"
+                chips.append(f'<span><b>{html.escape(str(same[0][0]))}</b> ซ้ำ {num(len(same))} ครั้ง '
+                             f'(STK {qty_text}){not_found}</span>')
+            st.markdown(
+                '<style>.stk-dup-box{background:#ffe3e3;border:2px solid #c92a2a;border-radius:12px;padding:10px 14px;color:#8b1a1a;font-weight:800}'
+                '.stk-dup-box .list{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}'
+                '.stk-dup-box .list span{background:#fff;border:1px solid #f08a8a;border-radius:999px;padding:3px 12px;font-size:15px;font-weight:600}</style>'
+                f'<div class="stk-dup-box" role="alert">{svg_icon("alert")} พบ Item ซ้ำ {num(len(dup_keys))} รายการ '
+                '· ยอด STK รวมยังนับทุกครั้งที่ซ้ำ กรุณาตรวจสอบ'
+                f'<div class="list">{"".join(chips)}</div></div>',
+                unsafe_allow_html=True)
         st.markdown(
             '<style>.stk-res .sc th:nth-child(2),.stk-res .sc td:nth-child(2){text-align:left !important}'
             '.stk-res .sc-body{max-height:max(260px,calc(100vh - 330px))}'
             '.stk-res .sc tr.new td{background:#fff1a8 !important;font-weight:800;color:#4a2c00}'
+            '.stk-res .sc tr.dup td{background:#ffd6d6 !important;font-weight:800;color:#8b1a1a}'
+            '.stk-dup{display:inline-block;background:#c92a2a;color:#fff;border-radius:999px;padding:0 8px;font-size:12px;font-weight:800;margin-left:4px}'
             '.stk-new{display:inline-block;background:#e8590c;color:#fff;border-radius:999px;padding:0 8px;font-size:12px;font-weight:800;margin-left:4px}</style>'
             '<div class="stk-res">' + sum_card(f"{svg_icon('tag')} ผลการค้นหา STK · {fmt_date(stk_date)}", badge,
                      ["Vendor", "Vendor Name", "P/O", "Item", "STK"],
