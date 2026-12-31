@@ -28,6 +28,38 @@ st.set_page_config(
 
 RP01_PATH = "latest_uploaded_rp01.xlsx"
 DB_PATH = os.environ.get("DCSB_DB_PATH", "receiving_dashboard.db")  # local fallback only
+# ซ่อนแถบด้านข้างเฉพาะตอนพิมพ์หรือบันทึก PDF
+st.html("""<style>
+@media print {
+  [data-testid="stSidebar"],
+  [data-testid="stSidebarCollapsedControl"],
+  [data-testid="stSidebarCollapseButton"],
+  [data-testid="collapsedControl"],
+  [data-testid="stHeader"],
+  [data-testid="stToolbar"],
+  button, .stDownloadButton {
+    display:none !important;
+  }
+  [data-testid="stAppViewContainer"],
+  [data-testid="stMain"],
+  .stApp {
+    width:100% !important;
+    min-width:0 !important;
+    height:auto !important;
+    overflow:visible !important;
+    margin:0 !important;
+    background:#fff !important;
+  }
+  [data-testid="stMain"] { flex:1 1 100% !important; }
+  [data-testid="stMainBlockContainer"], .block-container {
+    width:100% !important;
+    max-width:none !important;
+    padding:0 !important;
+    margin:0 !important;
+  }
+}
+</style>""")
+
 # Column skeleton used for a day that has never been imported (every number = 0)
 DEFAULT_COLS = ["Delivery Date", "Vendor", "Vendor Name", "Item Name", "P/O", "UOM Qty",
                 "Pallets Qty", "ASRS_ITEM", "Ti", "Hi", "Window Time", "PMA"]
@@ -276,7 +308,7 @@ div[data-testid="stDataFrame"] {border:1px solid #c4d9f1;border-radius:9px;overf
 hr {border-color:#c7ddf5;}
   white-space:nowrap; overflow:hidden; text-overflow:ellipsis; text-align:center; }
   border-bottom:1px solid #c4d9f1; }
-@media print { section[data-testid="stSidebar"],button,.stDownloadButton {display:none!important;} .stApp {background:#fff!important;} }
+
 </style>
 """, unsafe_allow_html=True)
 
