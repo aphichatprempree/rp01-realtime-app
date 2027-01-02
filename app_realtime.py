@@ -828,8 +828,8 @@ def ui_save(user_key_value, state_key, value):
 
 # ------------------- Login / User management -------------------
 # Default account: created only when the user table is empty.
-DEFAULT_USER = "DCSB"
-DEFAULT_PASSWORD = "w501"
+DEFAULT_USER = (os.getenv("DEFAULT_USER") or st.secrets.get("DEFAULT_USER", "DCSB")).strip()
+DEFAULT_PASSWORD = (os.getenv("DEFAULT_PASSWORD") or st.secrets.get("DEFAULT_PASSWORD", "")).strip()
 MIN_PASSWORD_LEN = 4
 MAX_FAILED_LOGINS = 5
 LOCK_SECONDS = 60
