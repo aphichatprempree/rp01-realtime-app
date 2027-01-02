@@ -15,13 +15,87 @@ import time
 import secrets
 from collections import Counter
 import streamlit.components.v1 as components
+from PIL import Image
 
 # =========================================================
 # DATA ENTRY (DCSB) | Receiving Forecast Dashboard
 # =========================================================
+# ไอคอนแท็บเว็บ (โลโก้รุ่นย่อ PNG 128x128)
+FAVICON_B64 = (
+    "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"
+)
+
 st.set_page_config(
     page_title="รายงานประมาณการรับสินค้า | DATA ENTRY (DCSB)",
-    page_icon="▣",
+    page_icon=Image.open(io.BytesIO(base64.b64decode(FAVICON_B64))),
     layout="wide",
     initial_sidebar_state="expanded",
 )
@@ -66,6 +140,30 @@ DEFAULT_COLS = ["Delivery Date", "Vendor", "Vendor Name", "Item Name", "P/O", "U
 
 # PMA TYP lookup from the supplied "TYP PMA" workbook
 PMA_TYPE_MAP = {1: 'Fresh RTE Food', 2: 'Fresh RTE Food', 3: 'Fresh RTE Food', 5: 'Counter Drink', 6: 'Fresh RTE Food', 7: 'Fresh RTE Food', 8: 'Fresh RTE Food', 10: 'Package Bev.', 11: 'Package Bev.', 12: 'Non Food', 14: 'Non Food', 16: 'Fresh RTE Food', 18: 'Non Food', 19: 'Fresh RTE Food', 20: 'Fresh RTE Food', 21: 'Fresh RTE Food', 22: 'Fresh RTE Food', 23: 'Fresh RTE Food', 24: 'Fresh RTE Food', 25: 'Fresh RTE Food', 27: 'Non Food', 28: 'Non Food', 29: 'Package Bev.', 32: 'Process Food', 33: 'Process Food', 34: 'Process Food', 35: 'Non Food', 36: 'Fresh RTE Food', 38: 'Package Bev.', 39: 'Non Food', 40: 'Process Food', 41: 'Process Food', 42: 'Package Bev.', 43: 'Non Food', 44: 'Package Bev.', 45: 'Package Bev.', 46: 'Non Food', 49: 'Package Bev.', 50: 'Non Food', 51: 'Non Food', 52: 'Non Food', 53: 'Non Food', 54: 'Non Food', 55: 'Non Food', 56: 'Non Food', 58: 'Non Food', 59: 'Non Food', 60: 'Fresh RTE Food', 61: 'Fresh RTE Food', 63: 'Process Food', 64: 'Non Food', 66: 'Non Food', 68: 'Non Food', 69: 'Non Food', 70: 'Non Food', 71: 'Non Food', 72: 'Non Food', 74: 'Non Food', 78: 'Fresh RTE Food', 80: 'Fresh RTE Food', 82: 'Fresh RTE Food', 83: 'Fresh RTE Food', 85: 'Fresh RTE Food', 86: 'Non Food', 30: 'Counter Drink', 31: 'Counter Drink', 75: 'Counter Drink', 76: 'Counter Drink', 62: 'Counter Drink', 79: 'Counter Drink', 87: 'Counter Drink', 95: 'Counter Drink', 73: 'Counter Drink'}
+
+# ------------------------- Logo ---------------------------
+# โลโก้โปรแกรม: แท่งกราฟประมาณการ + ลูกศรแนวโน้ม บนพาเลท (พื้นขาว)
+def app_logo(size, uid):
+    """คืนค่า SVG โลโก้ · uid ต้องไม่ซ้ำกันในหน้าเดียวกัน (ใช้ตั้งชื่อไล่สี)"""
+    def grad(key, c1, c2):
+        return (f'<linearGradient id="lg-{uid}-{key}" x1="0" y1="0" x2="0.6" y2="1">'
+                f'<stop offset="0" stop-color="{c1}"/><stop offset="1" stop-color="{c2}"/></linearGradient>')
+    bars = "".join(
+        f'<rect x="{x}" y="{y}" width="11" height="{47 - y}" rx="2" fill="url(#lg-{uid}-{k})"/>'
+        f'<path d="M{x + 8} {y}h1q2 0 2 2v{43 - y}q0 2-2 2h-1z" fill="#000" opacity=".14"/>'
+        for x, y, k in ((11, 36, "b1"), (26.5, 31, "b2"), (42, 25, "b3")))
+    trend = "M11 28l12-9 8 5 18-13M41.5 10.5l8.5-.5.5 8.5"
+    line = 'fill="none" stroke-linecap="round" stroke-linejoin="round"'
+    dots = "".join(f'<circle cx="{x}" cy="{y}" r="2.6" fill="#fff" stroke="#ea580c" stroke-width="1.4"/>'
+                   for x, y in ((11, 28), (23, 19), (31, 24)))
+    return (f'<svg width="{size}" height="{size}" viewBox="0 0 64 64" role="img" aria-label="โลโก้ประมาณการรับสินค้า" '
+            'style="display:block;flex:none;border-radius:23%;box-shadow:0 6px 18px rgba(11,31,102,.26)">'
+            f'<defs>{grad("bg", "#ffffff", "#e6ecff")}{grad("b1", "#7dd3fc", "#0ea5e9")}{grad("b2", "#3b82f6", "#1d4ed8")}'
+            f'{grad("b3", "#1e40af", "#0b1f66")}{grad("ar", "#fbbf24", "#ea580c")}</defs>'
+            f'<rect width="64" height="64" rx="15" fill="url(#lg-{uid}-bg)"/>{bars}'
+            f'<path d="{trend}" stroke="#fff" stroke-width="7" {line}/>'
+            f'<path d="{trend}" stroke="url(#lg-{uid}-ar)" stroke-width="3.8" {line}/>{dots}'
+            '<path d="M9 49h46v4H9zM9 53h8v3.5H9zM28 53h8v3.5h-8zM47 53h8v3.5h-8zM8 56.5h48V59H8z" fill="#0b1f66"/></svg>')
 
 # ------------------------- Icons --------------------------
 # Line icons from Lucide (https://lucide.dev), ISC License
@@ -1180,39 +1278,34 @@ def require_login():
         else:
             clear_session()
 
-    st.markdown("""
-    <style>
-    [data-testid="stForm"] { background:#fff; border:1px solid #c6d0f1; border-radius:18px; padding:22px 24px;
-      box-shadow:0 10px 24px rgba(52,70,170,.22); }
-    [data-testid="stFormSubmitButton"] button { background:linear-gradient(135deg,#5766ff,#3a3de0) !important;
-      border:1px solid #3037c4 !important; border-radius:12px !important; }
-    [data-testid="stFormSubmitButton"] button * { color:#fff !important; font-weight:700 !important; }
-    </style>
-    """, unsafe_allow_html=True)
-    _, middle, _ = st.columns([1, 1.7, 1])
+    st.markdown("""<style>
+.stApp { background-color:#f7f9ff; background-image:radial-gradient(#c9d4f5 1.5px, transparent 1.5px); background-size:28px 28px; }
+.block-container { padding-top:9vh !important; max-width:1280px !important; }
+.lk-brand { display:flex; flex-direction:column; align-items:center; gap:18px; text-align:center; padding-top:40px; }
+.lk-title { font-size:clamp(24px,2.5vw,34px); font-weight:800; line-height:1.35; color:#10234b; margin-top:12px; }
+.lk-sub { font-size:13px; font-weight:600; letter-spacing:.16em; color:#4b5a85; }
+.lk-desc { font-size:14px; color:#4b5a85; line-height:1.6; }
+.lk-org { background:#fff; border:1px solid #c6d0f1; border-radius:999px; padding:4px 16px; font-weight:800; color:#2b36b8; }
+.lk-line { width:4px; height:480px; margin:0 auto; border-radius:2px; background:linear-gradient(#1c3fa8,#fbbf24); }
+.lk-head { font-size:30px; font-weight:800; color:#10234b; }
+[data-testid="stForm"] { background:transparent; border:0; padding:0; box-shadow:none; }
+[data-testid="stTextInput"] [data-baseweb="input"] { background:#fff !important; border:1px solid #aebde3 !important; border-radius:12px !important; }
+[data-testid="stTextInput"] [data-baseweb="base-input"], [data-testid="stTextInput"] input { background:#fff !important; color:#10234b !important; }
+[data-testid="stFormSubmitButton"] button { background:#0b1a52 !important; border:1px solid #0b1a52 !important; border-radius:12px !important; min-height:52px; }
+[data-testid="stFormSubmitButton"] button * { color:#fff !important; font-weight:800 !important; font-size:17px !important; }
+@media (max-width:640px) { .lk-line { display:none; } .block-container { padding-top:3rem !important; } .lk-brand { padding-top:0; } }
+</style>""", unsafe_allow_html=True)
+    _, brand, line, middle, _ = st.columns([0.15, 1.25, 0.2, 1, 0.15])
+    with brand:
+        st.markdown(
+            '<div class="lk-brand">' + app_logo(260, "login") +
+            '<div class="lk-title">รายงานประมาณการรับสินค้า</div>'
+            '<div class="lk-sub">DATA ENTRY (DCSB)</div>'
+            '<div class="lk-desc">โปรแกรมบันทึกข้อมูลการรับสินค้า (Data Entry)<br>ศูนย์กระจายสินค้า DCSB</div>'
+            '<div class="lk-org">CP ALL</div></div>', unsafe_allow_html=True)
+    line.markdown('<div class="lk-line"></div>', unsafe_allow_html=True)
     with middle:
-        st.markdown("""
-        <style>
-        .login-hero { margin-top:7vh; padding:22px 26px; align-items:center; }
-        .login-hero .lh-text { min-width:0; }
-        .login-hero .lh-title { font-size:clamp(20px,1.9vw,28px); font-weight:800; line-height:1.3;
-          white-space:nowrap; letter-spacing:.01em; }
-        .login-hero .lh-sub { font-size:14px; opacity:.92; margin-top:6px; line-height:1.55; }
-        .login-hero .lh-badge { display:inline-block; margin-top:10px; padding:4px 12px; border-radius:999px;
-          background:rgba(255,255,255,.18); border:1px solid rgba(255,255,255,.35); font-size:13px; }
-        .login-hero .hero-logo { flex:none; white-space:nowrap; font-size:22px; padding:8px 14px; }
-        @media (max-width: 900px) { .login-hero .lh-title { white-space:normal; } }
-        </style>
-        <div class="hero login-hero">
-         <div class="lh-text">
-          <div class="lh-title">{svg_icon("box", 22)} รายงานประมาณการรับสินค้า</div>
-          <div class="lh-sub">โปรแกรมบันทึกข้อมูลการรับสินค้า (Data Entry)<br>ศูนย์กระจายสินค้า DCSB</div>
-          <div class="lh-badge">{svg_icon("shield", 16)} กรุณาเข้าสู่ระบบเพื่อใช้งาน</div>
-         </div>
-         <div class="hero-logo">CP ALL</div>
-        </div>
-        """.replace('{svg_icon("box", 22)}', svg_icon("box", 22))
-             .replace('{svg_icon("shield", 16)}', svg_icon("shield", 16)), unsafe_allow_html=True)
+        st.markdown('<div class="lk-head">เข้าสู่ระบบ</div>', unsafe_allow_html=True)
         show_idle_notice()
         render_quick_login(sign_in)
         with st.form("login_form"):
@@ -1884,11 +1977,9 @@ if not list_snapshot_dates() and os.path.exists(RP01_PATH):
 
 # ------------------------- Sidebar ----------------------
 with st.sidebar:
-    st.markdown("""
+    st.markdown(f"""
     <div style="display:flex;align-items:center;gap:12px;padding:6px 2px 12px">
-      <div style="flex:none;width:52px;height:52px;border-radius:15px;display:flex;align-items:center;justify-content:center;background:linear-gradient(145deg,#6b7bff,#3a3de0);border:2px solid #4338ca;box-shadow:0 6px 16px rgba(67,56,202,.45),inset 0 1px 0 rgba(255,255,255,.45)">
-        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/><path d="M12 12l8-4.5M12 12v9M12 12L4 7.5"/></svg>
-      </div>
+      {app_logo(56, "side")}
       <div>
         <div style="font-size:18px;font-weight:800;color:#1f2b5c;line-height:1.25">DATA ENTRY <span style="color:#4338ca">(DCSB)</span></div>
         <div style="font-size:11.5px;font-weight:600;letter-spacing:.14em;color:#5a6a9c;margin-top:3px">RECEIVING FORECAST</div>
@@ -2119,8 +2210,9 @@ SPACING_CSS = """<style>
 # ---------------------- Main Dashboard -------------------
 st.markdown(f"""
 <div class="hero">
- <div><div class="hero-title">{svg_icon("report", 30)} รายงานประมาณการรับสินค้า ประจำวันที่ {fmt_date(selected_date)}</div>
- <div class="hero-sub">DATA ENTRY (DCSB) • RECEIVING FORECAST DASHBOARD</div></div>
+ <div style="display:flex;align-items:center;gap:18px;min-width:0">{app_logo(68, "hero")}
+ <div><div class="hero-title">รายงานประมาณการรับสินค้า ประจำวันที่ {fmt_date(selected_date)}</div>
+ <div class="hero-sub">DATA ENTRY (DCSB) • RECEIVING FORECAST DASHBOARD</div></div></div>
  <div class="hero-logo">CP ALL</div>
 </div>
 """, unsafe_allow_html=True)
